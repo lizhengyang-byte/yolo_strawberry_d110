@@ -1,0 +1,209 @@
+"""FastAPI entry point for the strawberry detection algorithm service."""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from .callback import CallbackClient
+from .config import load_api_configs, load_settings
+from .detector import Detector
+from .errors import ApiError
+from .schemas import ApiResponse, BatchRequest, SingleRequest
+from .service import DetectionService
+from .store import Store
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+settings = load_settings()
+api_configs = load_api_configs(settings.api_configs_file)
+store = Store()
+callback_client = CallbackClient(settings, store)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        detector = Detector(settings)
+    except Exception:
+        logger.exception("模型加载失败，请检查 MODEL_PATH=%s", settings.model_path)
+        raise
+    app.state.service = DetectionService(
+        settings=settings,
+        api_configs=api_configs,
+        detector=detector,
+        store=store,
+        callback=callback_client,
+    )
+    logger.info(
+        "服务已启动: model=%s version=%s device=%s",
+        settings.model_path,
+        settings.model_version,
+        detector.device,
+    )
+    yield
+
+
+app = FastAPI(
+    title="草莓果实识别算法服务",
+    description="按 webtask/接口说明.md 实现的算法侧接口。",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+
+def require_auth(request: Request) -> None:
+    if not settings.api_key:
+        return
+    if request.headers.get("Authorization", "") != f"Bearer {settings.api_key}":
+        raise ApiError(401, "未授权（鉴权失败）")
+
+
+def _http_status(code: int) -> int:
+    return code if 100 <= code <= 599 else 200
+
+
+@app.exception_handler(ApiError)
+async def _handle_api_error(_: Request, exc: ApiError) -> JSONResponse:
+    return JSONResponse(
+        status_code=_http_status(exc.code),
+        content={"code": exc.code, "msg": exc.msg},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def _handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    first = exc.errors()[0] if exc.errors() else {}
+    location = ".".join(str(part) for part in first.get("loc", ()) if part != "body")
+    detail = first.get("msg", "参数非法")
+    message = f"请求参数缺失或格式非法: {location} {detail}".strip()
+    return JSONResponse(status_code=400, content={"code": 400, "msg": message})
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _handle_http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"code": exc.status_code, "msg": str(exc.detail)},
+    )
+
+
+@app.exception_handler(Exception)
+async def _handle_unexpected(_: Request, exc: Exception) -> JSONResponse:
+    logger.error(
+        "未处理异常: %s",
+        exc,
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
+    return JSONResponse(status_code=500, content={"code": 500, "msg": "服务端错误"})
+
+
+def _service(request: Request) -> DetectionService:
+    return request.app.state.service
+
+
+@app.get("/healthz")
+async def healthz(request: Request) -> dict:
+    service = getattr(request.app.state, "service", None)
+    return {
+        "status": "ok" if service else "starting",
+        "modelVersion": settings.model_version,
+        "device": service.detector.device if service else None,
+    }
+
+
+@app.post(
+    "/api/v1/eval/single",
+    response_model=ApiResponse,
+    dependencies=[Depends(require_auth)],
+)
+async def eval_single(request: SingleRequest, raw_request: Request) -> ApiResponse:
+    result = await _service(raw_request).single(request)
+    return ApiResponse(
+        code=200,
+        msg="操作成功",
+        data={
+            "traceId": request.traceId,
+            "results": [result.model_dump(exclude_none=True)],
+        },
+    )
+
+
+@app.post(
+    "/api/v1/eval/batch",
+    response_model=ApiResponse,
+    response_model_exclude_none=True,
+    dependencies=[Depends(require_auth)],
+)
+async def eval_batch(request: BatchRequest, raw_request: Request) -> ApiResponse:
+    await _service(raw_request).batch(request)
+    return ApiResponse(code=200, msg="操作成功")
+
+
+@app.post(
+    "/api/v1/eval/video",
+    response_model=ApiResponse,
+    response_model_exclude_none=True,
+    dependencies=[Depends(require_auth)],
+)
+async def eval_video(
+    raw_request: Request,
+    file: UploadFile = File(...),
+    traceId: str = Form(...),
+    taskId: str = Form(...),
+    apiConfigId: int = Form(...),
+    sampleFps: float = Form(2.0, gt=0, le=60),
+    maxFrames: int = Form(150, ge=1, le=5000),
+    includeTargets: bool = Form(False),
+    tracking: bool = Form(True),
+    modelVersion: str | None = Form(None),
+) -> ApiResponse:
+    result = await _service(raw_request).video(
+        upload=file,
+        trace_id=traceId,
+        task_id=taskId,
+        api_config_id=apiConfigId,
+        sample_fps=sampleFps,
+        max_frames=maxFrames,
+        include_targets=includeTargets,
+        tracking=tracking,
+        model_version=modelVersion,
+        max_bytes=settings.max_video_mb * 1024 * 1024,
+    )
+    return ApiResponse(
+        code=200,
+        msg="操作成功",
+        data={"traceId": traceId, "results": [result.model_dump(exclude_none=True)]},
+    )
+
+
+@app.get("/debug/results/{task_id}", dependencies=[Depends(require_auth)])
+async def debug_result(task_id: str) -> dict:
+    payload = await store.get_result(task_id)
+    if payload is None:
+        raise ApiError(404, f"结果不存在: {task_id}")
+    return {"code": 200, "msg": "操作成功", "data": payload}
+
+
+@app.get("/debug/batches/{batch_id}", dependencies=[Depends(require_auth)])
+async def debug_batch(batch_id: int) -> dict:
+    state = await store.get_batch(batch_id)
+    if state is None:
+        raise ApiError(404, f"批次不存在: {batch_id}")
+    return {"code": 200, "msg": "操作成功", "data": {"batchId": batch_id, "status": state}}
+
+
+@app.get("/debug/callbacks", dependencies=[Depends(require_auth)])
+async def debug_callbacks(limit: int = 50) -> dict:
+    limit = max(1, min(limit, 500))
+    items = await store.get_callbacks(limit)
+    return {"code": 200, "msg": "操作成功", "data": {"items": items}}
