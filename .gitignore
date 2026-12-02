@@ -18,3 +18,15 @@ venv/
 
 # IDE
 .idea/
+.vscode/
+
+# 前端依赖与构建产物
+node_modules/
+dist/
+.env
+.env.local
+.DS_Store
+
+# 系统文件
+Thumbs.db
+desktop.ini
