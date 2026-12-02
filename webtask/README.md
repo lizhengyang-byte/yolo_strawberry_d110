@@ -19,6 +19,7 @@ webtask/
 │   ├── config.py         # 环境变量与 apiConfigId 配置
 │   └── errors.py
 ├── smoke_test.py         # 端到端冒烟测试
+├── export_openapi.py     # 导出 OpenAPI JSON 与 Swagger UI 页面
 ├── requirements.txt
 └── configs.json.example  # apiConfigId 覆盖参数示例
 ```
@@ -40,7 +41,18 @@ python -m uvicorn webtask.app.main:app --host 0.0.0.0 --port 8000
 启动后：
 
 - 交互式接口文档：<http://127.0.0.1:8000/docs>
+- OpenAPI 规范：<http://127.0.0.1:8000/openapi.json>
 - 健康检查：`GET /healthz`
+
+## 离线文档
+
+将接口文档与 OpenAPI JSON 导出到项目根目录的 `doc/`（无需启动服务）：
+
+```bash
+python -m webtask.export_openapi
+```
+
+生成 `doc/openapi.json` 与内嵌规范的 `doc/api.html`，后者可直接双击打开（需联网加载 CDN 资源）。修改路由或 Pydantic 模型后重新执行即可。
 
 ## 配置（环境变量）
 
