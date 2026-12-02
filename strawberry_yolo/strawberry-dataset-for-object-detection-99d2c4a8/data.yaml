@@ -1,0 +1,17 @@
+task: detect
+name: Strawberry Dataset for Object Detection
+description: "Open-field strawberry images from a harvesting robot's camera, labeled for ripeness and stems, from Natural Resources Institute Finland. Collected to train a real-time fruit and peduncle detector running on an edge device aboard the robot, with the camera mounted on its cutter. Source: Lemsalu, Bloch, Backman, Pastell, \"Real-Time CNN-based Computer Vision System for Open-Field Strawberry Harvesting Robot,\" IFAC-PapersOnLine 2022; zenodo.org/record/6126677."
+bytes: 707987540
+url: https://platform.ultralytics.com/lizhengyang-byte/datasets/strawberry-dataset-for-object-detection
+version: latest
+created_at: "2026-12-02T06:55:36.282Z"
+updated_at: "2026-12-02T06:55:36.345Z"
+names:
+  0: peduncle
+  1: ripe
+  2: unripe
+test: images/test
+train: images/train
+val: images/val
+hash: "99d2c4a8"
+complete: true
