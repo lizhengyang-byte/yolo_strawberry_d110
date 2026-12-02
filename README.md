@@ -1,6 +1,5 @@
 # yolo_strawberry_d110
 
-
 ## 项目目标
 
 期望青年团队基于植物工厂巡检机器人/无人机视频流，完成一个**草莓果实识别与短期产量预测**模型/原型。
@@ -29,6 +28,43 @@
 
 [platform.ultralytics.com/lizhengyang-byte/datasets/strawberry-dataset-for-object-detection](https://platform.ultralytics.com/lizhengyang-byte/datasets/strawberry-dataset-for-object-detection)
 
-## Ultralytics
+## 运行环境
 
+当前实测通过的运行环境如下。
 
+| 项目 | 版本 / 配置 |
+| --- | --- |
+| 操作系统 | Windows 11（10.0.26200） |
+| Python | 3.12.10（系统解释器，未使用虚拟环境） |
+| Python 路径 | `C:\Users\30353\AppData\Local\Programs\Python\Python312\python.exe` |
+| GPU | NVIDIA T1200 Laptop GPU |
+| CUDA | 12.4（PyTorch `cu124` 构建） |
+
+关键依赖版本：
+
+| 依赖 | 版本 |
+| --- | --- |
+| ultralytics | 8.4.202 |
+| ultralytics-platform | 0.1.102 |
+| ultralytics-thop | 2.2.5 |
+| torch | 2.6.0+cu124 |
+| torchvision | 0.21.0+cu124 |
+| opencv-python | 5.0.0.93 |
+| numpy | 2.4.6 |
+| aiohttp | 3.14.1 |
+| PyYAML | 6.0.3 |
+| Pillow | 12.3.0 |
+| matplotlib | 3.11.0 |
+| pandas | 2.3.3 |
+| seaborn | 0.13.2 |
+| scipy | 1.15.3 |
+| tqdm | 4.68.3 |
+
+复现安装：
+
+```bash
+pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+pip install ultralytics==8.4.202 ultralytics-platform==0.1.102 aiohttp==3.14.1
+```
+
+> `train.py` 默认 `device=0` 使用上述 NVIDIA GPU；无 GPU 时把 `device` 改成 `"cpu"`。
