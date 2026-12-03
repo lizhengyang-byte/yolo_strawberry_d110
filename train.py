@@ -9,7 +9,7 @@ def main():
 
     results = model.train(
         data=data_path,
-        epochs=1,
+        epochs=100,
         imgsz=640,
         batch=8,
         device=0,
@@ -24,6 +24,8 @@ def main():
     print(f"📌 best.pt：{results.save_dir / 'weights' / 'best.pt'}")
     print(f"📌 mAP50 all: {results.results_dict['metrics/mAP50(B)']:.4f}")
     return results
+
+
 
 if __name__ == "__main__":
     main()

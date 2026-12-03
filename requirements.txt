@@ -1,0 +1,17 @@
+--extra-index-url https://download.pytorch.org/whl/cu124
+
+ultralytics==8.4.202
+ultralytics-platform==0.1.102
+ultralytics-thop==2.2.5
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+opencv-python==5.0.0.93
+numpy==2.4.6
+aiohttp==3.14.1
+PyYAML==6.0.3
+Pillow==12.3.0
+matplotlib==3.11.0
+pandas==2.3.3
+seaborn==0.13.2
+scipy==1.15.3
+tqdm>=4.66
