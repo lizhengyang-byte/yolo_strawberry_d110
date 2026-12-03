@@ -265,7 +265,7 @@ def _prepare_backend(args: argparse.Namespace) -> None:
             raise SetupError(
                 "缺少 Python 依赖: "
                 + ", ".join(missing)
-                + "\n请执行 `pip install -r webtask/requirements.txt`，"
+                + "\n请执行 `pip install -r webtask/requirements.txt -r requirements.txt`，"
                 "或使用 `python setup.py --install`"
             )
         _install_python_deps()

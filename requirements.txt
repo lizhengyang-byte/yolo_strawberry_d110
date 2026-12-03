@@ -1,12 +1,40 @@
---extra-index-url https://download.pytorch.org/whl/cu124
+# ---------------------------------------------------------------------------
+# yolo_strawberry_d110 运行依赖（Python >=3.11，本项目实测 3.13.9 / Windows 11）
+#
+# 安装：
+#     pip install -r requirements.txt
+# 完整环境（含 FastAPI 后端服务）请一次装齐两个文件：
+#     pip install -r webtask/requirements.txt -r requirements.txt
+# 也可以直接运行：python setup.py --install
+#
+# 【关键】torch / torchvision 的 +cuXXX 后缀只存在于 PyTorch 官方索引，
+# 且不同 CUDA 索引里的版本集合互不相交，绝对不能混用：
+#   cu128 -> torch 2.11.0+cu128  / torchvision 0.26.0+cu128  （本项目实测通过）
+#   cu124 -> torch 2.6.0+cu124   / torchvision 0.21.0+cu124  （旧组合，已弃用）
+# 混用会直接报 "No matching distribution found for torch==..."。
+# NVIDIA RTX 50 系显卡（compute capability 12.0 / sm_120）必须用 cu128 及以上构建。
+#
+# 没有 NVIDIA GPU 时：注释掉下面的 cu128 索引行和 torch / torchvision 两行，
+# 改用下面这三行（PyPI 上的 CPU 构建，同样可以正常跑推理，只是速度慢）：
+# --extra-index-url https://download.pytorch.org/whl/cpu
+# torch==2.11.0+cpu
+# torchvision==0.26.0+cpu
+# ---------------------------------------------------------------------------
+--extra-index-url https://download.pytorch.org/whl/cu128
 
+# 目标检测框架（ultralytics-platform / ultralytics-thop 是 ultralytics 8.4 的必需依赖）
 ultralytics==8.4.202
 ultralytics-platform==0.1.102
 ultralytics-thop==2.2.5
-torch==2.6.0+cu124
-torchvision==0.21.0+cu124
+
+# PyTorch（CUDA 12.8）。torchvision 0.26.0 硬性要求 torch==2.11.0，两者必须成对升级
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+# 图像 / 数值处理。numpy 2.4.x 是 opencv-python 5.x（要求 >=2）与 scipy 1.15.x（要求 <2.5）的交集，
+# 单独升级 numpy 会直接破坏 scipy，请勿改动
 opencv-python==5.0.0.93
 numpy==2.4.6
+# 其他运行时依赖（数据集转换脚本直接使用 aiohttp / PyYAML）
 aiohttp==3.14.1
 PyYAML==6.0.3
 Pillow==12.3.0
@@ -14,4 +42,4 @@ matplotlib==3.11.0
 pandas==2.3.3
 seaborn==0.13.2
 scipy==1.15.3
-tqdm>=4.66
+tqdm==4.67.1
