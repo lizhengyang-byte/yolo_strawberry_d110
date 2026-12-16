@@ -73,6 +73,16 @@ test 集（98 张，无泄漏分组划分）实测，conf=0.25：
 
 标定状态统一通过 `GET /healthz` 的 `weight` / `yieldForecast` 字段查询。
 
+### 历史数据回归预测 `webtask/app/forecast.py`（第四个"不编造"模块）
+与上面的物候/积温模型**不同**，这是一个独立于检测链路的**通用历史数据回归**引擎：
+导入自定义字段的历史数据（JSON `rows` 或 CSV `content`）→ 选一个 sklearn 回归器拟合 → 预测未来。
+- 数据集持久化到 `models/forecast/datasets/<id>.json`，模型（joblib 管道 + meta.json）到 `models/forecast/models/<id>/`，重启不丢失；目录由 `FORECAST_DIR` 环境变量覆盖。
+- 五个模型：`linear`/`ridge`/`random_forest`/`gradient_boosting`/`svr`，统一 `TransformedTargetRegressor(StandardScaler 目标) + StandardScaler 特征` 管道——SVR/岭回归对尺度敏感，标准化后各模型都能工作。`_build_registry()` 惰性导入 sklearn，避免拖慢启动。
+- 训练按**时间顺序**切分（`testRatio` 测试段），评估 R²/RMSE/MAE/MAPE，`residual_std` 用于预测区间 `±1.96σ`；有效样本不足（训练 <15 或测试 <3）直接 `ForecastError` 拒绝。
+- 预测两种模式：`scenario`（显式未来行）与 `horizon`（按频率生成日期）；horizon 缺失特征用最近观测值回填并逐特征标记 `assumedFeatures`，绝不假装已知。滞后特征滚动回填。
+- 端点（见 `webtask/接口说明.md` 第八节）：`POST /api/v1/forecast/datasets[/csv]`、`GET .../datasets[/{id}]`、`POST .../train`、`GET .../model-types`、`GET .../models[/{id}]`、`POST .../predict`；`ForecastError` 统一转 `ApiError(400)`。`GET /healthz` 的 `mlForecast` 字段返回引擎状态。
+- `webtask/smoke_test.py` 用合成数据覆盖导入→训练→预测全链路（引擎切到临时目录，不污染仓库 `models/forecast/`）。
+
 ### 中文路径陷阱（Windows + cp936）
 项目路径含中文，进程 locale 为 cp936 时 `cv2.imread(str(path))` 对**绝对路径**必然失败（按 GBK 编码 UTF-8 字符串，文件找不到），对相对路径则正常。全部读取统一走 `np.fromfile` + `cv2.imdecode`（见 `detector.read_image`、`tools/*.py` 的 `read_image`）。新增读图代码时不要用 `cv2.imread`。
 

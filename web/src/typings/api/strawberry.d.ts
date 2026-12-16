@@ -229,6 +229,7 @@ declare namespace Api {
       device: string | null;
       weight?: WeightCalibrationInfo | null;
       yieldForecast?: YieldForecastInfo | null;
+      mlForecast?: MLForecastInfo | null;
     }
 
     interface CallbackRecord {
@@ -239,6 +240,118 @@ declare namespace Api {
         batchId?: number;
         results: ImageResult[];
       };
+    }
+
+    // ------------------------------------------------------------------
+    // Historical-data regression forecast (webtask/app/forecast.py)
+    // ------------------------------------------------------------------
+
+    interface ForecastDataset {
+      datasetId: string;
+      name: string;
+      dateColumn: string;
+      targetColumn: string;
+      featureColumns: string[];
+      seriesColumn?: string | null;
+      frequency?: string | null;
+      rowCount: number;
+      importedAt: string;
+      rows?: Record<string, unknown>[];
+    }
+
+    interface ForecastModelType {
+      model: string;
+      label: string;
+      defaultParams: Record<string, unknown>;
+    }
+
+    interface ForecastMetrics {
+      r2: number;
+      rmse: number;
+      mae: number;
+      mape?: number | null;
+      nTest: number;
+      smallTestSet: boolean;
+    }
+
+    interface ForecastModel {
+      modelId: string;
+      datasetId: string;
+      model: string;
+      modelLabel: string;
+      lags: number;
+      featureNames: string[];
+      dateColumn: string;
+      targetColumn: string;
+      featureColumns: string[];
+      frequency?: string | null;
+      metrics: ForecastMetrics;
+      residualStd: number;
+      nTrain: number;
+      nTest: number;
+      lastDate: string;
+      trainedAt: string;
+    }
+
+    interface ForecastPrediction {
+      modelId: string;
+      model: string;
+      mode: 'scenario' | 'horizon';
+      frequency?: string | null;
+      residualStd: number;
+      extrapolated: boolean;
+      assumedFeatures: Record<string, boolean>[];
+      predictions: ForecastPredictionRow[];
+    }
+
+    interface ForecastPredictionRow {
+      date: string;
+      value: number;
+      lower: number;
+      upper: number;
+      [feature: string]: unknown;
+    }
+
+    interface ForecastImportRequest {
+      name?: string;
+      dateColumn: string;
+      targetColumn: string;
+      featureColumns?: string[];
+      seriesColumn?: string | null;
+      rows: Record<string, unknown>[];
+    }
+
+    interface ForecastImportCsvRequest {
+      name?: string;
+      dateColumn: string;
+      targetColumn: string;
+      featureColumns?: string[];
+      seriesColumn?: string | null;
+      content: string;
+    }
+
+    interface ForecastTrainRequest {
+      datasetId: string;
+      model: string;
+      lags?: number;
+      testRatio?: number;
+      params?: Record<string, unknown>;
+    }
+
+    interface ForecastPredictRequest {
+      modelId: string;
+      mode?: 'scenario' | 'horizon';
+      futureRows?: Record<string, unknown>[];
+      horizon?: number;
+      futureFeatures?: Record<string, unknown>;
+    }
+
+    interface MLForecastInfo {
+      available: boolean;
+      modelTypes: ForecastModelType[];
+      datasetCount: number;
+      modelCount: number;
+      root: string;
     }
   }
 }

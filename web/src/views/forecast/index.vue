@@ -1,57 +1,92 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import type { DataTableColumns } from 'naive-ui';
+import {
+  fetchForecastDatasets,
+  fetchForecastImport,
+  fetchForecastImportCsv,
+  fetchForecastModelTypes,
+  fetchForecastModels,
+  fetchForecastPredict,
+  fetchForecastTrain
+} from '@/service/api';
+import { useServiceStore } from '@/store/modules/service';
 import { useEcharts } from '@/hooks/common/echarts';
-import { createMockForecast, createMockHeatmap, createMockReviewQueue } from '@/utils/mock';
 import { getTargetColor } from '@/constants/strawberry';
+import {
+  createMockForecastDatasets,
+  createMockForecastModelTypes,
+  createMockForecastModels,
+  createMockForecastPrediction
+} from '@/utils/mock';
 
 defineOptions({
   name: 'ForecastPage'
 });
 
-const horizon = ref<7 | 14>(14);
-const reviewFilter = ref<'all' | 'pending' | 'confirmed' | 'rejected'>('all');
+const serviceStore = useServiceStore();
+const isDemo = computed(() => serviceStore.isDemo);
 
-const forecast = computed(() => createMockForecast(20, horizon.value));
-const heatmap = computed(() => createMockHeatmap(31));
-const reviewQueue = ref(createMockReviewQueue(7, 12));
+const RP = getTargetColor('RP');
 
-const totals = computed(() => {
-  const rows = forecast.value;
-  const harvestKg = rows.reduce((sum, row) => sum + row.harvestKg, 0);
-
-  return {
-    harvestKg: Number(harvestKg.toFixed(1)),
-    peak: rows.reduce((max, row) => (row.harvestKg > max.harvestKg ? row : max), rows[0]),
-    ripe: rows.reduce((sum, row) => sum + row.ripeCount, 0),
-    avg: Number((harvestKg / rows.length).toFixed(1))
-  };
+// ------------------------------------------------------------------ 导入
+const importMode = ref<'csv' | 'json'>('csv');
+const importForm = ref({
+  name: '',
+  dateColumn: 'date',
+  targetColumn: 'yield',
+  featureColumns: 'temp',
+  csvText: '',
+  jsonText: ''
 });
 
-const heatRange = computed(() => {
-  const values = heatmap.value.cells.map(cell => cell.value);
+const importing = ref(false);
 
-  return { min: Math.min(...values), max: Math.max(...values) };
+// ------------------------------------------------------------------ 数据
+const datasets = ref<Api.Strawberry.ForecastDataset[]>([]);
+const modelTypes = ref<Api.Strawberry.ForecastModelType[]>([]);
+const models = ref<Api.Strawberry.ForecastModel[]>([]);
+const selectedDatasetId = ref<string | null>(null);
+const selectedModelId = ref<string | null>(null);
+const currentModel = ref<Api.Strawberry.ForecastModel | null>(null);
+
+const trainForm = ref({ model: 'ridge', lags: 3, testRatio: 0.2 });
+const predictForm = ref({
+  mode: 'horizon' as 'horizon' | 'scenario',
+  horizon: 14,
+  futureFeaturesText: '',
+  scenarioText: ''
 });
 
-function heatColor(value: number) {
-  const { min, max } = heatRange.value;
-  const ratio = max === min ? 0.5 : (value - min) / (max - min);
+const training = ref(false);
+const predicting = ref(false);
+const prediction = ref<Api.Strawberry.ForecastPrediction | null>(null);
 
-  // leaf green (low) -> strawberry red (high)
-  const from = [91, 185, 116];
-  const to = [229, 56, 79];
-  const channel = (index: number) => Math.round(from[index] + (to[index] - from[index]) * ratio);
+const datasetOptions = computed(() =>
+  datasets.value.map(d => ({
+    label: `${d.name}（${d.rowCount} 行 · ${d.frequency || '?'}）`,
+    value: d.datasetId
+  }))
+);
 
-  return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
-}
+const modelTypeOptions = computed(() =>
+  modelTypes.value.map(m => ({
+    label: `${m.label}（${m.model}）`,
+    value: m.model
+  }))
+);
 
+const modelOptions = computed(() =>
+  models.value.map(m => ({
+    label: `${m.modelLabel} · R² ${m.metrics.r2.toFixed(3)} · ${m.trainedAt.slice(0, 16).replace('T', ' ')}`,
+    value: m.modelId
+  }))
+);
+
+// ------------------------------------------------------------------ 图表
 const { domRef, updateOptions } = useEcharts(() => ({
-  tooltip: {
-    trigger: 'axis',
-    axisPointer: { type: 'cross' },
-    valueFormatter: (value: unknown) => `${value} kg`
-  },
-  legend: { data: ['预计可采收量'], top: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 8 },
+  tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+  legend: { data: ['预测值', '区间上界', '区间下界'], top: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 8 },
   grid: { left: 8, right: 12, bottom: 8, top: 36, containLabel: true },
   xAxis: {
     type: 'category',
@@ -62,219 +97,539 @@ const { domRef, updateOptions } = useEcharts(() => ({
   },
   yAxis: {
     type: 'value',
-    name: 'kg',
     splitLine: { lineStyle: { opacity: 0.12 } }
   },
   series: [
     {
-      name: '预计可采收量',
+      name: '预测值',
       type: 'line',
       smooth: true,
       symbolSize: 6,
-      color: getTargetColor('RP'),
+      color: RP,
       lineStyle: { width: 3 },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: `${getTargetColor('RP')}55` },
-            { offset: 1, color: `${getTargetColor('RP')}05` }
-          ]
-        }
-      },
+      data: [] as number[]
+    },
+    {
+      name: '区间上界',
+      type: 'line',
+      smooth: true,
+      symbol: 'none',
+      color: `${RP}88`,
+      lineStyle: { type: 'dashed', width: 1 },
+      data: [] as number[]
+    },
+    {
+      name: '区间下界',
+      type: 'line',
+      smooth: true,
+      symbol: 'none',
+      color: `${RP}88`,
+      lineStyle: { type: 'dashed', width: 1 },
       data: [] as number[]
     }
   ]
 }));
 
 function updateChart() {
+  const rows = prediction.value?.predictions || [];
+
   updateOptions(opts => {
-    opts.xAxis.data = forecast.value.map(row => row.label);
-    opts.series[0].data = forecast.value.map(row => row.harvestKg);
+    opts.xAxis.data = rows.map(row => row.date);
+    opts.series[0].data = rows.map(row => row.value);
+    opts.series[1].data = rows.map(row => row.upper);
+    opts.series[2].data = rows.map(row => row.lower);
 
     return opts;
   });
 }
 
-// keep the chart in sync with the horizon switch
-watch(forecast, updateChart, { immediate: true, deep: true });
+watch(prediction, updateChart, { deep: true });
 
-const filteredReview = computed(() => {
-  if (reviewFilter.value === 'all') return reviewQueue.value;
+// ------------------------------------------------------------------ 数据加载
+function loadDemo() {
+  modelTypes.value = createMockForecastModelTypes();
+  datasets.value = createMockForecastDatasets();
+  models.value = createMockForecastModels();
+  selectedDatasetId.value = datasets.value[0]?.datasetId ?? null;
+  selectedModelId.value = models.value[0]?.modelId ?? null;
+  currentModel.value = models.value[0] ?? null;
+  prediction.value = createMockForecastPrediction(20, predictForm.value.horizon);
+}
 
-  return reviewQueue.value.filter(item => item.status === reviewFilter.value);
+async function loadModelTypes() {
+  const { data } = await fetchForecastModelTypes();
+  if (data) modelTypes.value = data.models || [];
+}
+
+async function loadDatasets() {
+  const { data } = await fetchForecastDatasets();
+  if (!data) return;
+
+  datasets.value = data.datasets || [];
+  if (!selectedDatasetId.value && datasets.value.length) {
+    selectedDatasetId.value = datasets.value[0].datasetId;
+  }
+}
+
+async function loadModels() {
+  const { data } = await fetchForecastModels();
+  if (!data) return;
+
+  models.value = data.models || [];
+  if (!selectedModelId.value && models.value.length) {
+    selectedModelId.value = models.value[0].modelId;
+    currentModel.value = models.value[0];
+  }
+}
+
+async function refreshAll() {
+  await serviceStore.check();
+
+  if (serviceStore.isDemo) {
+    loadDemo();
+    return;
+  }
+
+  await Promise.all([loadModelTypes(), loadDatasets(), loadModels()]);
+}
+
+watch(selectedModelId, id => {
+  const matched = models.value.find(model => model.modelId === id);
+  if (matched) currentModel.value = matched;
 });
 
-const reviewStats = computed(() => ({
-  total: reviewQueue.value.length,
-  pending: reviewQueue.value.filter(item => item.status === 'pending').length,
-  confirmed: reviewQueue.value.filter(item => item.status === 'confirmed').length,
-  rejected: reviewQueue.value.filter(item => item.status === 'rejected').length
-}));
+onMounted(refreshAll);
 
-const KIND_META = {
-  missed: { label: '疑似漏检', type: 'error' as const, icon: 'mdi:eye-off-outline' },
-  'false-positive': { label: '疑似误检', type: 'warning' as const, icon: 'mdi:alert-decagram-outline' },
-  'low-confidence': { label: '低置信度', type: 'info' as const, icon: 'mdi:help-circle-outline' }
-};
-
-function setReviewStatus(id: string, status: 'confirmed' | 'rejected') {
-  const item = reviewQueue.value.find(row => row.id === id);
-
-  if (item) item.status = status;
+// ------------------------------------------------------------------ 动作
+function splitFeatureColumns() {
+  return importForm.value.featureColumns
+    .split(',')
+    .map(column => column.trim())
+    .filter(Boolean);
 }
 
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString('zh-CN', { hour12: false });
+function fillSampleData() {
+  const rows = ['date,yield,temp'];
+  const jsonRows: Record<string, unknown>[] = [];
+  const start = new Date('2024-01-01');
+
+  for (let i = 0; i < 60; i += 1) {
+    const day = new Date(start);
+    day.setDate(start.getDate() + i);
+    const doy = i + 1;
+    const season = Math.sin((2 * Math.PI * doy) / 365.25);
+    const temp = Number((15 + 12 * season + (Math.random() * 4 - 2)).toFixed(2));
+    const yieldValue = Number(
+      (100 + 60 * season + 0.3 * i + 8 * (temp - 15) + (Math.random() * 8 - 4)).toFixed(2)
+    );
+    const dateText = day.toISOString().slice(0, 10);
+
+    rows.push(`${dateText},${yieldValue},${temp}`);
+    jsonRows.push({ date: dateText, yield: yieldValue, temp });
+  }
+
+  importForm.value.csvText = rows.join('\n');
+  importForm.value.jsonText = JSON.stringify(jsonRows, null, 2);
 }
+
+async function handleImport() {
+  if (isDemo.value) {
+    const dataset = createMockForecastDatasets()[0];
+    datasets.value = [dataset, ...datasets.value.filter(item => item.datasetId !== dataset.datasetId)];
+    selectedDatasetId.value = dataset.datasetId;
+    window.$message?.info('演示模式：已使用模拟数据集');
+    return;
+  }
+
+  const base = {
+    name: importForm.value.name,
+    dateColumn: importForm.value.dateColumn,
+    targetColumn: importForm.value.targetColumn,
+    featureColumns: splitFeatureColumns()
+  };
+
+  importing.value = true;
+  let data: Api.Strawberry.ForecastDataset | null = null;
+  let error;
+  if (importMode.value === 'csv') {
+    ({ data, error } = await fetchForecastImportCsv({ ...base, content: importForm.value.csvText }));
+  } else {
+    let rows: Record<string, unknown>[];
+    try {
+      rows = JSON.parse(importForm.value.jsonText);
+    } catch {
+      window.$message?.error('JSON 格式错误，请检查行数组');
+      importing.value = false;
+      return;
+    }
+    ({ data, error } = await fetchForecastImport({ ...base, rows }));
+  }
+  importing.value = false;
+
+  if (error || !data) return;
+
+  window.$message?.success(`数据集导入成功：${data.name}（${data.rowCount} 行）`);
+  await loadDatasets();
+  selectedDatasetId.value = data.datasetId;
+}
+
+async function handleTrain() {
+  if (!selectedDatasetId.value) {
+    window.$message?.warning('请先导入或选择数据集');
+    return;
+  }
+
+  if (isDemo.value) {
+    const model = createMockForecastModels()[0];
+    models.value = [model, ...models.value.filter(item => item.modelId !== model.modelId)];
+    selectedModelId.value = model.modelId;
+    currentModel.value = model;
+    window.$message?.info('演示模式：已生成模拟模型');
+    return;
+  }
+
+  training.value = true;
+  const { data, error } = await fetchForecastTrain({
+    datasetId: selectedDatasetId.value,
+    model: trainForm.value.model,
+    lags: trainForm.value.lags,
+    testRatio: trainForm.value.testRatio
+  });
+  training.value = false;
+
+  if (error || !data) return;
+
+  window.$message?.success(`模型训练完成：R² = ${data.metrics.r2.toFixed(3)}`);
+  currentModel.value = data;
+  selectedModelId.value = data.modelId;
+  await loadModels();
+  selectedModelId.value = data.modelId;
+  currentModel.value = data;
+}
+
+function parseFutureFeatures(text: string): Record<string, unknown> | undefined {
+  if (!text.trim()) return undefined;
+
+  const result: Record<string, unknown> = {};
+  for (const part of text.split(',')) {
+    const [key, ...rest] = part.split('=');
+    const column = key.trim();
+    const raw = rest.join('=').trim();
+    if (!column || raw === '') continue;
+    const num = Number(raw);
+    result[column] = Number.isNaN(num) ? raw : num;
+  }
+
+  return Object.keys(result).length ? result : undefined;
+}
+
+async function handlePredict() {
+  if (!selectedModelId.value) {
+    window.$message?.warning('请先训练或选择模型');
+    return;
+  }
+
+  if (isDemo.value) {
+    prediction.value = createMockForecastPrediction(Date.now() % 997, predictForm.value.horizon || 14);
+    window.$message?.info('演示模式：已生成模拟预测');
+    return;
+  }
+
+  const payload: Api.Strawberry.ForecastPredictRequest = {
+    modelId: selectedModelId.value,
+    mode: predictForm.value.mode
+  };
+
+  if (predictForm.value.mode === 'horizon') {
+    payload.horizon = predictForm.value.horizon;
+    payload.futureFeatures = parseFutureFeatures(predictForm.value.futureFeaturesText);
+  } else {
+    try {
+      payload.futureRows = JSON.parse(predictForm.value.scenarioText);
+    } catch {
+      window.$message?.error('scenario 的 JSON 格式错误');
+      return;
+    }
+  }
+
+  predicting.value = true;
+  const { data, error } = await fetchForecastPredict(payload);
+  predicting.value = false;
+
+  if (error || !data) return;
+  prediction.value = data;
+}
+
+// ------------------------------------------------------------------ 结果派生
+const metricItems = computed(() => {
+  const model = currentModel.value;
+  if (!model) return [];
+
+  return [
+    { label: 'R²', value: model.metrics.r2.toFixed(3), hint: '越接近 1 越好' },
+    { label: 'RMSE', value: model.metrics.rmse.toFixed(2), hint: '均方根误差' },
+    { label: 'MAE', value: model.metrics.mae.toFixed(2), hint: '平均绝对误差' },
+    { label: 'MAPE', value: model.metrics.mape != null ? `${model.metrics.mape.toFixed(1)}%` : '—', hint: '平均百分比误差' },
+    { label: '训练 / 测试', value: `${model.nTrain} / ${model.nTest}`, hint: `滞后 ${model.lags} 阶` }
+  ];
+});
+
+const hasAssumed = computed(() =>
+  (prediction.value?.assumedFeatures || []).some(features => Object.keys(features).length > 0)
+);
+
+const predictionColumns = computed<DataTableColumns<Record<string, unknown>>>(() => {
+  const first = prediction.value?.predictions[0];
+  if (!first) return [];
+
+  const featureKeys = Object.keys(first).filter(key => !['date', 'value', 'lower', 'upper'].includes(key));
+
+  return [
+    { title: '日期', key: 'date', width: 110 },
+    { title: '预测值', key: 'value' },
+    { title: '下界', key: 'lower' },
+    { title: '上界', key: 'upper' },
+    ...featureKeys.map(key => ({ title: key, key }))
+  ];
+});
+
+const predictionRows = computed(() =>
+  (prediction.value?.predictions || []).map(row => {
+    const mapped: Record<string, unknown> = {
+      date: row.date,
+      value: Number(row.value).toFixed(2),
+      lower: Number(row.lower).toFixed(2),
+      upper: Number(row.upper).toFixed(2)
+    };
+    for (const [key, value] of Object.entries(row)) {
+      if (['date', 'value', 'lower', 'upper'].includes(key)) continue;
+      mapped[key] = typeof value === 'number' ? Number(value.toFixed(2)) : value;
+    }
+    return mapped;
+  })
+);
 </script>
 
 <template>
   <NSpace vertical :size="16">
-    <NAlert type="info" :bordered="false" class="rd-8px">
-      产量预测与复核标注的后端接口尚未实现，本页使用<strong>模拟数据</strong>演示交互与版式。
-      预测口径：按成熟果像素面积 × 标定系数估算单果重，叠加成熟速率得到未来 7–14 天上市量。
+    <NAlert v-if="isDemo" type="warning" :bordered="false" class="rd-8px">
+      算法服务当前不可达，本页以<strong>演示数据</strong>展示导入 → 训练 → 预测的完整流程。启动服务后自动恢复真实回归。
     </NAlert>
 
-    <NGrid :cols="4" :x-gap="12" :y-gap="12" responsive="screen" item-responsive>
-      <NGi span="2 s:1">
-        <div class="rd-8px bg-[var(--container-bg-color)] p-16px shadow-sm">
-          <div class="flex-y-center gap-6px text-13px opacity-70">
-            <SvgIcon icon="mdi:scale-balance" class="text-16px" />
-            <span>未来 {{ horizon }} 天可采收</span>
-          </div>
-          <div class="mt-8px text-28px font-bold tabular-nums">{{ totals.harvestKg }} <span class="text-14px font-normal opacity-60">kg</span></div>
-        </div>
-      </NGi>
-      <NGi span="2 s:1">
-        <div class="rd-8px bg-[var(--container-bg-color)] p-16px shadow-sm">
-          <div class="flex-y-center gap-6px text-13px opacity-70">
-            <SvgIcon icon="mdi:chart-bell-curve-cumulative" class="text-16px" />
-            <span>日均上市量</span>
-          </div>
-          <div class="mt-8px text-28px font-bold tabular-nums">{{ totals.avg }} <span class="text-14px font-normal opacity-60">kg/天</span></div>
-        </div>
-      </NGi>
-      <NGi span="2 s:1">
-        <div class="rd-8px bg-[var(--container-bg-color)] p-16px shadow-sm">
-          <div class="flex-y-center gap-6px text-13px opacity-70">
-            <SvgIcon icon="mdi:arrow-up-bold-circle-outline" class="text-16px" />
-            <span>峰值日</span>
-          </div>
-          <div class="mt-8px text-28px font-bold tabular-nums">{{ totals.peak.harvestKg }} <span class="text-14px font-normal opacity-60">kg · {{ totals.peak.label }}</span></div>
-        </div>
-      </NGi>
-      <NGi span="2 s:1">
-        <div class="rd-8px bg-[var(--container-bg-color)] p-16px shadow-sm">
-          <div class="flex-y-center gap-6px text-13px opacity-70">
-            <SvgIcon icon="mdi:fruit-cherries" class="text-16px" />
-            <span>预计成熟果数</span>
-          </div>
-          <div class="mt-8px text-28px font-bold tabular-nums">{{ totals.ripe }}</div>
-        </div>
-      </NGi>
-    </NGrid>
-
-    <NCard :bordered="false" class="card-wrapper">
-      <template #header>按日期的产量预测曲线</template>
-      <template #header-extra>
-        <NRadioGroup v-model:value="horizon" size="small">
-          <NRadioButton :value="7">未来 7 天</NRadioButton>
-          <NRadioButton :value="14">未来 14 天</NRadioButton>
-        </NRadioGroup>
-      </template>
-      <div ref="domRef" class="h-320px w-full"></div>
-    </NCard>
+    <NAlert v-else type="info" :bordered="false" class="rd-8px">
+      通用历史数据回归预测：导入自定义字段的历史数据（CSV / JSON）→ 选定机器学习模型拟合 → 预测未来。模型与数据集持久化到算法服务端，重启不丢失。
+    </NAlert>
 
     <NGrid :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
-      <NGi span="24 l:12">
-        <NCard title="热力分布（每层预计可采收量 kg）" :bordered="false" class="card-wrapper">
-          <div class="overflow-auto">
-            <div class="min-w-420px">
-              <div class="mb-6px grid grid-cols-[64px_repeat(8,minmax(0,1fr))] gap-6px text-12px opacity-60">
-                <span></span>
-                <span v-for="bay in heatmap.bays" :key="bay" class="text-center">{{ bay }}</span>
-              </div>
-              <div
-                v-for="layer in heatmap.layers"
-                :key="layer"
-                class="mb-6px grid grid-cols-[64px_repeat(8,minmax(0,1fr))] items-center gap-6px"
-              >
-                <span class="text-13px opacity-70">{{ layer }}</span>
-                <div
-                  v-for="cell in heatmap.cells.filter(item => item.layer === layer)"
-                  :key="`${cell.bay}-${cell.layer}`"
-                  class="h-46px flex-center rd-6px text-12px font-medium text-white transition-transform hover:scale-105"
-                  :style="{ backgroundColor: heatColor(cell.value) }"
-                  :title="`${cell.bay} ${cell.layer}：${cell.value} kg（成熟 ${cell.ripe} · 未熟 ${cell.unripe}）`"
-                >
-                  {{ cell.value }}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="mt-12px flex-y-center gap-10px text-12px opacity-70">
-            <span>低</span>
-            <div
-              class="h-8px flex-1 rd-full"
-              style="background: linear-gradient(to right, rgb(91, 185, 116), rgb(229, 56, 79))"
-            ></div>
-            <span>高（{{ heatRange.min }} – {{ heatRange.max }} kg）</span>
-          </div>
-        </NCard>
+      <NGi span="24 l:9">
+        <NSpace vertical :size="16">
+          <NCard title="① 导入历史数据" :bordered="false" class="card-wrapper">
+            <template #header-extra>
+              <NButton size="tiny" quaternary @click="fillSampleData">填入示例数据（60 行）</NButton>
+            </template>
+
+            <NForm label-placement="top" :show-feedback="false">
+              <NFormItem label="数据格式">
+                <NRadioGroup v-model:value="importMode" size="small">
+                  <NRadioButton value="csv">CSV 文本</NRadioButton>
+                  <NRadioButton value="json">JSON 行数组</NRadioButton>
+                </NRadioGroup>
+              </NFormItem>
+
+              <NGrid :cols="2" :x-gap="12">
+                <NGi span="2 s:1">
+                  <NFormItem label="数据集名称">
+                    <NInput v-model:value="importForm.name" placeholder="可留空，自动生成" />
+                  </NFormItem>
+                </NGi>
+                <NGi span="2 s:1">
+                  <NFormItem label="日期列名">
+                    <NInput v-model:value="importForm.dateColumn" placeholder="date" />
+                  </NFormItem>
+                </NGi>
+                <NGi span="2 s:1">
+                  <NFormItem label="目标列（产量）">
+                    <NInput v-model:value="importForm.targetColumn" placeholder="yield" />
+                  </NFormItem>
+                </NGi>
+                <NGi span="2 s:1">
+                  <NFormItem label="特征列（逗号分隔）">
+                    <NInput v-model:value="importForm.featureColumns" placeholder="temp,humidity" />
+                  </NFormItem>
+                </NGi>
+              </NGrid>
+
+              <NFormItem :label="importMode === 'csv' ? 'CSV 内容（含表头）' : 'JSON 行数组'">
+                <NInput
+                  v-if="importMode === 'csv'"
+                  v-model:value="importForm.csvText"
+                  type="textarea"
+                  :rows="7"
+                  placeholder="date,yield,temp&#10;2024-01-01,12.4,18.2"
+                />
+                <NInput
+                  v-else
+                  v-model:value="importForm.jsonText"
+                  type="textarea"
+                  :rows="7"
+                  placeholder='[{"date":"2024-01-01","yield":12.4,"temp":18.2}]'
+                />
+              </NFormItem>
+
+              <NButton type="primary" block :loading="importing" @click="handleImport">
+                <template #icon>
+                  <SvgIcon icon="mdi:database-import-outline" />
+                </template>
+                导入数据
+              </NButton>
+            </NForm>
+          </NCard>
+
+          <NCard title="② 训练模型" :bordered="false" class="card-wrapper">
+            <NForm label-placement="top" :show-feedback="false">
+              <NFormItem label="数据集">
+                <NSelect
+                  v-model:value="selectedDatasetId"
+                  :options="datasetOptions"
+                  filterable
+                  placeholder="选择一个已导入的数据集"
+                />
+              </NFormItem>
+
+              <NFormItem label="回归模型">
+                <NSelect v-model:value="trainForm.model" :options="modelTypeOptions" placeholder="选择模型" />
+              </NFormItem>
+
+              <NGrid :cols="2" :x-gap="12">
+                <NGi>
+                  <NFormItem label="滞后阶数 lags">
+                    <NInputNumber v-model:value="trainForm.lags" :min="0" :max="20" :step="1" class="w-full" />
+                  </NFormItem>
+                </NGi>
+                <NGi>
+                  <NFormItem label="测试占比 testRatio">
+                    <NInputNumber v-model:value="trainForm.testRatio" :min="0.05" :max="0.5" :step="0.05" class="w-full" />
+                  </NFormItem>
+                </NGi>
+              </NGrid>
+
+              <NButton type="primary" secondary block :loading="training" :disabled="!selectedDatasetId" @click="handleTrain">
+                <template #icon>
+                  <SvgIcon icon="mdi:brain" />
+                </template>
+                训练模型
+              </NButton>
+            </NForm>
+          </NCard>
+
+          <NCard title="③ 预测" :bordered="false" class="card-wrapper">
+            <NForm label-placement="top" :show-feedback="false">
+              <NFormItem label="已训练模型">
+                <NSelect
+                  v-model:value="selectedModelId"
+                  :options="modelOptions"
+                  filterable
+                  placeholder="选择一个已训练的模型"
+                />
+              </NFormItem>
+
+              <NFormItem label="预测模式">
+                <NRadioGroup v-model:value="predictForm.mode" size="small">
+                  <NRadioButton value="horizon">按周期（horizon）</NRadioButton>
+                  <NRadioButton value="scenario">显式未来行（scenario）</NRadioButton>
+                </NRadioGroup>
+              </NFormItem>
+
+              <template v-if="predictForm.mode === 'horizon'">
+                <NFormItem label="预测期数">
+                  <NInputNumber v-model:value="predictForm.horizon" :min="1" :max="365" :step="1" class="w-full" />
+                </NFormItem>
+                <NFormItem label="未来特征值（可选，key=value 逗号分隔）">
+                  <NInput v-model:value="predictForm.futureFeaturesText" placeholder="temp=20,humidity=80" />
+                </NFormItem>
+              </template>
+
+              <NFormItem v-else label="未来行 JSON 数组（日期须晚于历史最后日期）">
+                <NInput
+                  v-model:value="predictForm.scenarioText"
+                  type="textarea"
+                  :rows="4"
+                  placeholder='[{"date":"2024-04-01","temp":20}]'
+                />
+              </NFormItem>
+
+              <NButton type="primary" block :loading="predicting" :disabled="!selectedModelId" @click="handlePredict">
+                <template #icon>
+                  <SvgIcon icon="mdi:chart-line" />
+                </template>
+                预测
+              </NButton>
+            </NForm>
+          </NCard>
+        </NSpace>
       </NGi>
 
-      <NGi span="24 l:12">
-        <NCard :bordered="false" class="card-wrapper">
-          <template #header>复核标注队列</template>
-          <template #header-extra>
-            <NRadioGroup v-model:value="reviewFilter" size="small">
-              <NRadioButton value="all">全部 {{ reviewStats.total }}</NRadioButton>
-              <NRadioButton value="pending">待复核 {{ reviewStats.pending }}</NRadioButton>
-              <NRadioButton value="confirmed">已确认 {{ reviewStats.confirmed }}</NRadioButton>
-            </NRadioGroup>
-          </template>
+      <NGi span="24 l:15">
+        <NSpace vertical :size="16">
+          <NCard v-if="currentModel" :bordered="false" class="card-wrapper">
+            <template #header>
+              <div class="flex-y-center gap-8px">
+                <span>模型评估</span>
+                <NTag size="small" type="success" :bordered="false">{{ currentModel.modelLabel }}</NTag>
+                <NTag v-if="currentModel.metrics.smallTestSet" size="small" type="warning" :bordered="false">
+                  测试集较小，指标仅供参考
+                </NTag>
+              </div>
+            </template>
 
-          <div class="max-h-360px overflow-auto">
-            <div
-              v-for="item in filteredReview"
-              :key="item.id"
-              class="flex items-start justify-between gap-12px border-b border-b-[var(--layout-bg-color)] py-12px"
-            >
-              <div class="min-w-0 flex-1">
-                <div class="flex-y-center gap-8px">
-                  <NTag size="small" :type="KIND_META[item.kind].type" :bordered="false">
-                    <template #icon>
-                      <SvgIcon :icon="KIND_META[item.kind].icon" />
-                    </template>
-                    {{ KIND_META[item.kind].label }}
-                  </NTag>
-                  <span class="text-13px font-medium">{{ item.bay }} 棚</span>
-                  <span class="text-12px opacity-50">{{ formatTime(item.capturedAt) }}</span>
+            <NGrid :cols="5" :x-gap="12" :y-gap="12" responsive="screen" item-responsive>
+              <NGi v-for="item in metricItems" :key="item.label" span="2 s:1">
+                <div class="rd-8px bg-[var(--layout-bg-color)] p-14px">
+                  <div class="text-13px opacity-70">{{ item.label }}</div>
+                  <div class="mt-6px text-22px font-bold tabular-nums">{{ item.value }}</div>
+                  <div class="mt-2px text-12px opacity-50">{{ item.hint }}</div>
                 </div>
-                <div class="mt-4px text-13px opacity-70">{{ item.note }}</div>
-                <div class="mt-2px text-12px opacity-50">
-                  置信度 {{ (item.confidence * 100).toFixed(1) }}% · 检测目标 {{ item.result.targetCount }} 个
-                </div>
+              </NGi>
+            </NGrid>
+          </NCard>
+
+          <NCard :bordered="false" class="card-wrapper">
+            <template #header>
+              <div class="flex-y-center gap-8px">
+                <span>预测结果</span>
+                <NTag v-if="prediction" size="small" :bordered="false">{{ prediction.mode === 'horizon' ? '按周期' : '显式场景' }}</NTag>
+              </div>
+            </template>
+            <template #header-extra>
+              <span v-if="prediction" class="text-12px opacity-60">残差标准差 {{ prediction.residualStd }}</span>
+            </template>
+
+            <template v-if="prediction">
+              <NAlert v-if="prediction.extrapolated" type="info" :bordered="false" class="mb-8px rd-8px">
+                预测日期超出历史范围，为外推结果，仅供参考。
+              </NAlert>
+              <NAlert v-if="hasAssumed" type="warning" :bordered="false" class="mb-8px rd-8px">
+                部分特征未显式提供，已用最近观测值回填并在下方表格中标记，不保证其真实性。
+              </NAlert>
+
+              <div class="relative h-320px w-full">
+                <div ref="domRef" class="h-320px w-full"></div>
               </div>
 
-              <NSpace :size="4" align="center">
-                <NTag v-if="item.status === 'confirmed'" size="small" type="success" :bordered="false">已确认</NTag>
-                <NTag v-else-if="item.status === 'rejected'" size="small" type="default" :bordered="false">已忽略</NTag>
-                <template v-else>
-                  <NButton size="tiny" type="primary" secondary @click="setReviewStatus(item.id, 'confirmed')">
-                    确认
-                  </NButton>
-                  <NButton size="tiny" quaternary @click="setReviewStatus(item.id, 'rejected')">忽略</NButton>
-                </template>
-              </NSpace>
-            </div>
-          </div>
-        </NCard>
+              <div class="mt-12px max-h-320px overflow-auto">
+                <NDataTable
+                  :columns="predictionColumns"
+                  :data="predictionRows"
+                  size="small"
+                  :bordered="false"
+                  :scroll-x="predictionColumns.length * 120"
+                />
+              </div>
+            </template>
+
+            <NEmpty v-else description="导入数据 → 训练模型 → 预测后，这里展示预测曲线与区间" class="py-60px" />
+          </NCard>
+        </NSpace>
       </NGi>
     </NGrid>
   </NSpace>

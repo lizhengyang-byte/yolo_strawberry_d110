@@ -16,6 +16,11 @@ venv/
 # 日志
 *.log
 
+# 运行期标定/预测数据（需现场采集或训练生成，不提交）
+models/forecast/
+models/weight_model.json
+models/phenology.json
+
 # IDE
 .idea/
 

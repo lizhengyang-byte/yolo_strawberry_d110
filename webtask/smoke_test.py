@@ -11,9 +11,13 @@ unified response contract.
 
 from __future__ import annotations
 
+import math
+import random
+import shutil
 import sys
 import tempfile
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 import cv2
@@ -24,7 +28,23 @@ if str(ROOT) not in sys.path:
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from webtask.app.forecast import ForecastEngine  # noqa: E402
 from webtask.app.main import app  # noqa: E402
+
+
+def _synthetic_history(n: int = 48, seed: int = 7) -> list[dict]:
+    """生成带季节性与趋势的合成历史数据，用于预测引擎冒烟。"""
+    rng = random.Random(seed)
+    start = date(2024, 1, 1)
+    rows = []
+    for i in range(n):
+        day = start + timedelta(days=i)
+        doy = day.timetuple().tm_yday
+        season = math.sin(2 * math.pi * doy / 365.25)
+        temp = 15 + 12 * season + rng.uniform(-2, 2)
+        yield_v = 100 + 60 * season + 0.3 * i + 8 * (temp - 15) + rng.uniform(-4, 4)
+        rows.append({"date": day.isoformat(), "yield": round(yield_v, 2), "temp": round(temp, 2)})
+    return rows
 
 
 def _first_val_image() -> Path:
@@ -254,6 +274,64 @@ def main() -> int:
         assert len(callbacks) >= 2, callbacks
         assert all(item["status"] == "local" for item in callbacks[:2])
         print("callbacks:", [(item["status"], item["payload"]["results"][0]["taskId"]) for item in callbacks[:2]])
+
+        # ---- 历史数据预测（ML 回归，独立于检测链路）----
+        # 把引擎切换到临时目录，避免往仓库 models/forecast/ 写入冒烟数据。
+        forecast_root = Path(tempfile.mkdtemp(prefix="smoke_forecast_"))
+        app.state.forecast = ForecastEngine(forecast_root)
+        try:
+            imported = client.post(
+                "/api/v1/forecast/datasets",
+                json={
+                    "name": "smoke-history",
+                    "dateColumn": "date",
+                    "targetColumn": "yield",
+                    "featureColumns": ["temp"],
+                    "rows": _synthetic_history(),
+                },
+            )
+            print("forecast import:", imported.status_code, imported.json().get("code"))
+            assert imported.status_code == 200, imported.json()
+            dataset_id = imported.json()["data"]["datasetId"]
+
+            model_types = client.get("/api/v1/forecast/model-types").json()["data"]["models"]
+            assert len(model_types) == 5, model_types
+            print("forecast model-types:", [t["model"] for t in model_types])
+
+            trained = client.post(
+                "/api/v1/forecast/train",
+                json={"datasetId": dataset_id, "model": "ridge", "lags": 3, "testRatio": 0.25},
+            )
+            print("forecast train:", trained.status_code, trained.json().get("code"))
+            assert trained.status_code == 200, trained.json()
+            model_id = trained.json()["data"]["modelId"]
+            assert trained.json()["data"]["metrics"]["r2"] > 0.5, trained.json()["data"]["metrics"]
+
+            predicted = client.post(
+                "/api/v1/forecast/predict",
+                json={
+                    "modelId": model_id,
+                    "mode": "horizon",
+                    "horizon": 5,
+                    "futureFeatures": {"temp": 20},
+                },
+            )
+            print("forecast predict:", predicted.status_code, predicted.json().get("code"))
+            assert predicted.status_code == 200, predicted.json()
+            assert len(predicted.json()["data"]["predictions"]) == 5
+
+            bad_train = client.post(
+                "/api/v1/forecast/train",
+                json={"datasetId": "no-such", "model": "ridge"},
+            )
+            print("forecast bad train:", bad_train.status_code, bad_train.json())
+            assert bad_train.status_code == 400
+
+            assert len(client.get("/api/v1/forecast/models").json()["data"]["models"]) == 1
+            assert client.get(f"/api/v1/forecast/datasets/{dataset_id}").status_code == 200
+            print("forecast listing ok")
+        finally:
+            shutil.rmtree(forecast_root, ignore_errors=True)
 
     print("\n✅ 冒烟测试全部通过")
     return 0

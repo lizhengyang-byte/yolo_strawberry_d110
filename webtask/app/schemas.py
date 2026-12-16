@@ -213,3 +213,81 @@ class ApiResponse(BaseModel):
     code: int
     msg: str
     data: dict | None = None
+
+
+# ---------------------------------------------------------------------------
+# 历史数据产量预测（webtask/app/forecast.py）
+# ---------------------------------------------------------------------------
+
+
+class ForecastImportRequest(BaseModel):
+    """以 JSON 行数据导入历史数据集（自定义字段）。"""
+
+    name: str = Field(default="", description="数据集名称，缺省自动生成")
+    dateColumn: str = Field(description="日期列名")
+    targetColumn: str = Field(description="目标（产量）列名")
+    featureColumns: list[str] = Field(default_factory=list, description="数值特征列名")
+    seriesColumn: str | None = Field(default=None, description="多序列分组列（暂仅校验，不影响建模）")
+    rows: list[dict] = Field(min_length=1, description="历史行，每行须含 date/target/feature 列")
+
+    @model_validator(mode="after")
+    def _check_columns(self) -> "ForecastImportRequest":
+        if self.seriesColumn in (self.dateColumn, self.targetColumn):
+            raise ValueError("seriesColumn 不能与 dateColumn/targetColumn 相同")
+        if self.targetColumn in self.featureColumns:
+            raise ValueError("targetColumn 不能同时作为特征列")
+        return self
+
+
+class ForecastImportCsvRequest(BaseModel):
+    """以 CSV 文本导入历史数据集（UTF-8）。"""
+
+    name: str = Field(default="", description="数据集名称，缺省自动生成")
+    dateColumn: str = Field(description="日期列名")
+    targetColumn: str = Field(description="目标（产量）列名")
+    featureColumns: list[str] = Field(default_factory=list, description="数值特征列名")
+    seriesColumn: str | None = Field(default=None, description="多序列分组列（暂仅校验，不影响建模）")
+    content: str = Field(min_length=1, description="CSV 文本（含表头）")
+
+    @model_validator(mode="after")
+    def _check_columns(self) -> "ForecastImportCsvRequest":
+        if self.seriesColumn in (self.dateColumn, self.targetColumn):
+            raise ValueError("seriesColumn 不能与 dateColumn/targetColumn 相同")
+        if self.targetColumn in self.featureColumns:
+            raise ValueError("targetColumn 不能同时作为特征列")
+        return self
+
+
+class ForecastTrainRequest(BaseModel):
+    """在某个数据集上训练选定模型。"""
+
+    datasetId: str
+    model: str = Field(description="模型键，见 GET /api/v1/forecast/model-types")
+    lags: int = Field(default=0, ge=0, le=20, description="目标滞后阶数（自回归项）")
+    testRatio: float = Field(default=0.2, ge=0.05, le=0.5, description="时间顺序测试段占比")
+    params: dict | None = Field(default=None, description="覆盖默认超参数")
+
+
+class ForecastPredictRequest(BaseModel):
+    """用已训练模型预测未来。"""
+
+    modelId: str
+    mode: Literal["scenario", "horizon"] = Field(
+        default="scenario",
+        description="scenario=显式未来行；horizon=按频率生成未来日期",
+    )
+    futureRows: list[dict] | None = Field(
+        default=None, description="scenario 模式：未来行，含 date 与特征列"
+    )
+    horizon: int | None = Field(default=None, ge=1, le=3650, description="horizon 模式的期数")
+    futureFeatures: dict | None = Field(
+        default=None, description="horizon 模式：未来特征值，缺失特征用最近观测值回填"
+    )
+
+    @model_validator(mode="after")
+    def _check_mode(self) -> "ForecastPredictRequest":
+        if self.mode == "scenario" and not self.futureRows:
+            raise ValueError("scenario 模式需要 futureRows")
+        if self.mode == "horizon" and not self.horizon:
+            raise ValueError("horizon 模式需要 horizon")
+        return self

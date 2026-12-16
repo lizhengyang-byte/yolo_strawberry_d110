@@ -140,6 +140,288 @@
         }
       }
     },
+    "/api/v1/forecast/datasets": {
+      "get": {
+        "summary": "Forecast List Datasets",
+        "operationId": "forecast_list_datasets_api_v1_forecast_datasets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Forecast Import Dataset",
+        "operationId": "forecast_import_dataset_api_v1_forecast_datasets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/datasets/csv": {
+      "post": {
+        "summary": "Forecast Import Csv",
+        "operationId": "forecast_import_csv_api_v1_forecast_datasets_csv_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastImportCsvRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/datasets/{dataset_id}": {
+      "get": {
+        "summary": "Forecast Get Dataset",
+        "operationId": "forecast_get_dataset_api_v1_forecast_datasets__dataset_id__get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/train": {
+      "post": {
+        "summary": "Forecast Train",
+        "operationId": "forecast_train_api_v1_forecast_train_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastTrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/model-types": {
+      "get": {
+        "summary": "Forecast Model Types",
+        "operationId": "forecast_model_types_api_v1_forecast_model_types_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/models": {
+      "get": {
+        "summary": "Forecast List Models",
+        "operationId": "forecast_list_models_api_v1_forecast_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/models/{model_id}": {
+      "get": {
+        "summary": "Forecast Get Model",
+        "operationId": "forecast_get_model_api_v1_forecast_models__model_id__get",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/predict": {
+      "post": {
+        "summary": "Forecast Predict",
+        "operationId": "forecast_predict_api_v1_forecast_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastPredictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/debug/results/{task_id}": {
       "get": {
         "summary": "Debug Result",
@@ -481,6 +763,234 @@
           "apiConfigId"
         ],
         "title": "Body_eval_video_api_v1_eval_video_post"
+      },
+      "ForecastImportCsvRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "数据集名称，缺省自动生成",
+            "default": ""
+          },
+          "dateColumn": {
+            "type": "string",
+            "title": "Datecolumn",
+            "description": "日期列名"
+          },
+          "targetColumn": {
+            "type": "string",
+            "title": "Targetcolumn",
+            "description": "目标（产量）列名"
+          },
+          "featureColumns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Featurecolumns",
+            "description": "数值特征列名"
+          },
+          "seriesColumn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seriescolumn",
+            "description": "多序列分组列（暂仅校验，不影响建模）"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content",
+            "description": "CSV 文本（含表头）"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dateColumn",
+          "targetColumn",
+          "content"
+        ],
+        "title": "ForecastImportCsvRequest",
+        "description": "以 CSV 文本导入历史数据集（UTF-8）。"
+      },
+      "ForecastImportRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "数据集名称，缺省自动生成",
+            "default": ""
+          },
+          "dateColumn": {
+            "type": "string",
+            "title": "Datecolumn",
+            "description": "日期列名"
+          },
+          "targetColumn": {
+            "type": "string",
+            "title": "Targetcolumn",
+            "description": "目标（产量）列名"
+          },
+          "featureColumns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Featurecolumns",
+            "description": "数值特征列名"
+          },
+          "seriesColumn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seriescolumn",
+            "description": "多序列分组列（暂仅校验，不影响建模）"
+          },
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Rows",
+            "description": "历史行，每行须含 date/target/feature 列"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dateColumn",
+          "targetColumn",
+          "rows"
+        ],
+        "title": "ForecastImportRequest",
+        "description": "以 JSON 行数据导入历史数据集（自定义字段）。"
+      },
+      "ForecastPredictRequest": {
+        "properties": {
+          "modelId": {
+            "type": "string",
+            "title": "Modelid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "scenario",
+              "horizon"
+            ],
+            "title": "Mode",
+            "description": "scenario=显式未来行；horizon=按频率生成未来日期",
+            "default": "scenario"
+          },
+          "futureRows": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Futurerows",
+            "description": "scenario 模式：未来行，含 date 与特征列"
+          },
+          "horizon": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horizon",
+            "description": "horizon 模式的期数"
+          },
+          "futureFeatures": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Futurefeatures",
+            "description": "horizon 模式：未来特征值，缺失特征用最近观测值回填"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelId"
+        ],
+        "title": "ForecastPredictRequest",
+        "description": "用已训练模型预测未来。"
+      },
+      "ForecastTrainRequest": {
+        "properties": {
+          "datasetId": {
+            "type": "string",
+            "title": "Datasetid"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "模型键，见 GET /api/v1/forecast/model-types"
+          },
+          "lags": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Lags",
+            "description": "目标滞后阶数（自回归项）",
+            "default": 0
+          },
+          "testRatio": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": 0.05,
+            "title": "Testratio",
+            "description": "时间顺序测试段占比",
+            "default": 0.2
+          },
+          "params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params",
+            "description": "覆盖默认超参数"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datasetId",
+          "model"
+        ],
+        "title": "ForecastTrainRequest",
+        "description": "在某个数据集上训练选定模型。"
       },
       "HTTPValidationError": {
         "properties": {

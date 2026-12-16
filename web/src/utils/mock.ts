@@ -234,6 +234,113 @@ export function createMockHeatmap(seed: number) {
   return { bays, layers, cells };
 }
 
+/** available regression models for the forecast demo */
+export function createMockForecastModelTypes(): Api.Strawberry.ForecastModelType[] {
+  return [
+    { model: 'linear', label: '线性回归', defaultParams: {} },
+    { model: 'ridge', label: '岭回归', defaultParams: { alpha: 1.0 } },
+    { model: 'random_forest', label: '随机森林', defaultParams: { n_estimators: 300 } },
+    { model: 'gradient_boosting', label: '梯度提升', defaultParams: { n_estimators: 300, learning_rate: 0.05 } },
+    { model: 'svr', label: '支持向量回归', defaultParams: { C: 1.0, epsilon: 0.1 } }
+  ];
+}
+
+/** mock historical datasets for the regression forecast demo */
+export function createMockForecastDatasets(): Api.Strawberry.ForecastDataset[] {
+  const now = new Date().toISOString();
+
+  return [
+    {
+      datasetId: 'ds_demo_001',
+      name: '1号棚日产量（演示）',
+      dateColumn: 'date',
+      targetColumn: 'yieldKg',
+      featureColumns: ['tempC', 'lightHours'],
+      seriesColumn: null,
+      frequency: 'D',
+      rowCount: 90,
+      importedAt: now
+    },
+    {
+      datasetId: 'ds_demo_002',
+      name: '2号棚周产量（演示）',
+      dateColumn: 'week',
+      targetColumn: 'yieldKg',
+      featureColumns: ['tempC'],
+      seriesColumn: null,
+      frequency: 'W',
+      rowCount: 52,
+      importedAt: now
+    }
+  ];
+}
+
+/** mock trained models for the regression forecast demo */
+export function createMockForecastModels(): Api.Strawberry.ForecastModel[] {
+  const now = new Date().toISOString();
+  const base = {
+    datasetId: 'ds_demo_001',
+    lags: 3,
+    featureNames: ['doy_sin', 'doy_cos', 'year_offset', 'tempC', 'lightHours', 'target_lag_1', 'target_lag_2', 'target_lag_3'],
+    dateColumn: 'date',
+    targetColumn: 'yieldKg',
+    featureColumns: ['tempC', 'lightHours'],
+    frequency: 'D',
+    nTrain: 72,
+    nTest: 18,
+    lastDate: new Date().toISOString().slice(0, 10),
+    trainedAt: now
+  };
+
+  return [
+    {
+      ...base,
+      modelId: 'fc_demo_ridge',
+      model: 'ridge',
+      modelLabel: '岭回归',
+      metrics: { r2: 0.914, rmse: 2.86, mae: 2.31, mape: 6.4, nTest: 18, smallTestSet: false },
+      residualStd: 3.1
+    },
+    {
+      ...base,
+      modelId: 'fc_demo_rf',
+      model: 'random_forest',
+      modelLabel: '随机森林',
+      metrics: { r2: 0.882, rmse: 3.24, mae: 2.58, mape: 7.1, nTest: 18, smallTestSet: false },
+      residualStd: 3.5
+    },
+    {
+      ...base,
+      modelId: 'fc_demo_gb',
+      model: 'gradient_boosting',
+      modelLabel: '梯度提升',
+      metrics: { r2: 0.896, rmse: 3.01, mae: 2.4, mape: 6.6, nTest: 18, smallTestSet: false },
+      residualStd: 3.3
+    }
+  ];
+}
+
+/** mock prediction curve for the regression forecast demo */
+export function createMockForecastPrediction(seed: number, days = 14): Api.Strawberry.ForecastPrediction {
+  const rows = createMockForecast(seed, days);
+
+  return {
+    modelId: 'fc_demo_ridge',
+    model: 'ridge',
+    mode: 'horizon',
+    frequency: 'D',
+    residualStd: 3.1,
+    extrapolated: true,
+    assumedFeatures: [{ tempC: true, lightHours: true }],
+    predictions: rows.map(row => ({
+      date: row.date,
+      value: row.harvestKg,
+      lower: row.lowerKg,
+      upper: row.upperKg
+    }))
+  };
+}
+
 export type ReviewKind = 'missed' | 'false-positive' | 'low-confidence';
 
 /** samples flagged for agronomist review */

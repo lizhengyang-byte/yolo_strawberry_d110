@@ -87,6 +87,7 @@ class Settings:
     weight_model_path: str
     camera_distance_m: float | None
     phenology_path: str
+    forecast_dir: str
     api_configs_file: str
 
 
@@ -134,6 +135,9 @@ def load_settings() -> Settings:
         camera_distance_m=_env_float("CAMERA_DISTANCE_M", 0.0) or None,
         phenology_path=_env_str(
             "PHENOLOGY_PATH", str(PROJECT_ROOT / "models" / "phenology.json")
+        ),
+        forecast_dir=_env_str(
+            "FORECAST_DIR", str(PROJECT_ROOT / "models" / "forecast")
         ),
         api_configs_file=_env_str("API_CONFIGS_FILE", str(WEBTASK_DIR / "configs.json")),
     )

@@ -59,3 +59,78 @@ export function fetchDebugCallbacks(limit = 50) {
     params: { limit }
   });
 }
+
+// ---------------------------------------------------------------------------
+// Historical-data regression forecast (webtask/app/forecast.py)
+// ---------------------------------------------------------------------------
+
+/** Import a historical dataset from JSON rows (custom fields) */
+export function fetchForecastImport(data: Api.Strawberry.ForecastImportRequest) {
+  return request<Api.Strawberry.ForecastDataset>({
+    url: '/api/v1/forecast/datasets',
+    method: 'post',
+    data
+  });
+}
+
+/** Import a historical dataset from CSV text */
+export function fetchForecastImportCsv(data: Api.Strawberry.ForecastImportCsvRequest) {
+  return request<Api.Strawberry.ForecastDataset>({
+    url: '/api/v1/forecast/datasets/csv',
+    method: 'post',
+    data
+  });
+}
+
+/** List datasets (without rows) */
+export function fetchForecastDatasets() {
+  return request<{ datasets: Api.Strawberry.ForecastDataset[] }>({
+    url: '/api/v1/forecast/datasets'
+  });
+}
+
+/** Get a single dataset (with rows) */
+export function fetchForecastDataset(datasetId: string) {
+  return request<Api.Strawberry.ForecastDataset>({
+    url: `/api/v1/forecast/datasets/${datasetId}`
+  });
+}
+
+/** Train a regression model on a dataset */
+export function fetchForecastTrain(data: Api.Strawberry.ForecastTrainRequest) {
+  return request<Api.Strawberry.ForecastModel>({
+    url: '/api/v1/forecast/train',
+    method: 'post',
+    data
+  });
+}
+
+/** List available regression models + default hyperparameters */
+export function fetchForecastModelTypes() {
+  return request<{ models: Api.Strawberry.ForecastModelType[] }>({
+    url: '/api/v1/forecast/model-types'
+  });
+}
+
+/** List trained models */
+export function fetchForecastModels() {
+  return request<{ models: Api.Strawberry.ForecastModel[] }>({
+    url: '/api/v1/forecast/models'
+  });
+}
+
+/** Get a single trained model */
+export function fetchForecastModel(modelId: string) {
+  return request<Api.Strawberry.ForecastModel>({
+    url: `/api/v1/forecast/models/${modelId}`
+  });
+}
+
+/** Predict with a trained model */
+export function fetchForecastPredict(data: Api.Strawberry.ForecastPredictRequest) {
+  return request<Api.Strawberry.ForecastPrediction>({
+    url: '/api/v1/forecast/predict',
+    method: 'post',
+    data
+  });
+}
