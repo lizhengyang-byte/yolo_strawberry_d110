@@ -20,11 +20,29 @@ class Target(BaseModel):
     bbox: BBox
     className: str | None = None
     targetName: str | None = None
-    ripeness: str | None = None
     pixelArea: int | None = Field(default=None, ge=0)
-    estimatedWeightG: float | None = Field(default=None, ge=0)
-    weightConfidence: float | None = Field(default=None, ge=0, le=1)
     trackId: int | None = Field(default=None, ge=0)
+
+    # --- 成熟度（webtask/app/ripeness.py）---
+    # ripeness 保留为字符串阶段标签，兼容既有契约；连续值在 ripenessScore。
+    ripeness: str | None = Field(default=None, description="成熟阶段标签：成熟/近熟/转色/未熟/不涉及")
+    ripenessScore: float | None = Field(
+        default=None, ge=0, le=1, description="连续成熟度，即标定后的 P(ripe)"
+    )
+    redRatio: float | None = Field(default=None, ge=0, le=1, description="框内红色像素占比")
+    greenRatio: float | None = Field(default=None, ge=0, le=1, description="框内绿色像素占比")
+    whiteRatio: float | None = Field(default=None, ge=0, le=1, description="框内低饱和度像素占比")
+
+    # --- 估重（webtask/app/weight.py）---
+    # 未标定时以下字段全部为 None，绝不回退到任何默认系数。
+    estimatedWeightG: float | None = Field(default=None, ge=0)
+    weightLowerG: float | None = Field(default=None, ge=0, description="95% 预测区间下界")
+    weightUpperG: float | None = Field(default=None, ge=0, description="95% 预测区间上界")
+    areaCm2: float | None = Field(default=None, ge=0, description="换算后的果实面积（平方厘米）")
+    weightConfidence: float | None = Field(default=None, ge=0, le=1, description="标定模型 R²")
+    weightAvailable: bool | None = Field(
+        default=None, description="估重是否可用（未标定时为 false）"
+    )
 
 
 class ImageResult(BaseModel):
@@ -43,6 +61,12 @@ class ImageResult(BaseModel):
     unripeCount: int | None = Field(default=None, ge=0)
     stemCount: int | None = Field(default=None, ge=0)
     estimatedYieldG: float | None = Field(default=None, ge=0)
+    weightAvailable: bool | None = Field(
+        default=None, description="本次结果是否包含有效估重（未标定时为 false）"
+    )
+    weightUnavailableReason: str | None = Field(
+        default=None, description="估重不可用的原因，供前端提示"
+    )
     errorCode: str | None = None
     errorMsg: str | None = None
     targets: list[Target] = Field(default_factory=list)
@@ -149,6 +173,13 @@ class VideoSummary(BaseModel):
     harvestFrames: int = Field(ge=0)
     harvestRatio: float = Field(ge=0, le=1)
     tracking: VideoTrackingSummary | None = None
+    yieldForecast: dict | None = Field(
+        default=None,
+        description=(
+            "短期产量预测（仅跟踪模式）。未标定时 calibrated=false 且不含任何"
+            "天数或产量数字，reason 说明缺少什么"
+        ),
+    )
 
 
 class VideoResult(BaseModel):

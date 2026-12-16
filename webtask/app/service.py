@@ -91,6 +91,7 @@ class DetectionService:
         tracking: bool,
         model_version: str | None,
         max_bytes: int,
+        mean_temp_c: float | None = None,
     ) -> VideoResult:
         suffix = Path(upload.filename or "").suffix.lower()
         if suffix not in ALLOWED_VIDEO_SUFFIXES:
@@ -127,6 +128,7 @@ class DetectionService:
                 max_frames=max_frames,
                 include_targets=include_targets,
                 tracking=tracking,
+                mean_temp_c=mean_temp_c,
             )
         finally:
             await upload.close()
@@ -292,6 +294,7 @@ class DetectionService:
             for target in output.targets
             if target.targetCode == "RP" and target.estimatedWeightG is not None
         ]
+        weight_available = self.detector.weight_estimator.available
 
         return ImageResult(
             taskId=task_id,
@@ -309,6 +312,10 @@ class DetectionService:
             unripeCount=unripe,
             stemCount=stem,
             estimatedYieldG=round(sum(weights), 2) if weights else None,
+            # Always report calibration state so callers can tell "no fruit"
+            # apart from "weight not calibrated".
+            weightAvailable=weight_available,
+            weightUnavailableReason=None if weight_available else self.detector.weight_estimator.reason,
             targets=output.targets,
             finishedAt=_now_iso(),
         )

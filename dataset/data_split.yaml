@@ -1,0 +1,10 @@
+# 由 tools/prepare_dataset.py 生成：按近似重复簇分组划分，避免 train/val 泄漏
+path: .
+train: C:/Users/30353/Desktop/桌面整理/02_科研与AI项目/yolo_strawberry_d110/dataset/splits/train.txt
+val: C:/Users/30353/Desktop/桌面整理/02_科研与AI项目/yolo_strawberry_d110/dataset/splits/val.txt
+test: C:/Users/30353/Desktop/桌面整理/02_科研与AI项目/yolo_strawberry_d110/dataset/splits/test.txt
+
+names:
+  0: peduncle
+  1: ripe
+  2: unripe

@@ -14,17 +14,43 @@ from ultralytics import YOLO
 
 from .config import InferenceConfig, Settings
 from .errors import ImageDecodeError, ImageNotFoundError, InferenceError
+from .ripeness import estimate_ripeness
 from .schemas import BBox, Target
+from .weight import WeightEstimator, area_from_bbox
 
 logger = logging.getLogger(__name__)
 
 CODE_BY_NAME = {"peduncle": "PD", "ripe": "RP", "unripe": "UR"}
 NAME_BY_CODE = {"PD": "果梗", "RP": "成熟果", "UR": "未成熟果", "UNKNOWN": "未知目标"}
-RIPENESS_BY_CODE = {"PD": "不涉及", "RP": "成熟", "UR": "未成熟"}
 
 # Trackers need low-confidence detections for association; final targets are
 # filtered back to the caller's configured confidence.
 TRACKING_CONF = 0.1
+
+
+def read_image(path: Path) -> np.ndarray:
+    """Decode an image file into a BGR array.
+
+    `cv2.imread` fails for any path containing non-ASCII characters when the
+    process locale is a legacy codepage (e.g. cp936 on Chinese Windows): it
+    encodes the `str` with the locale encoding, so the file is never found.
+    Deployment paths here routinely contain Chinese, and a request carries an
+    absolute `filePath`, so decoding goes through `np.fromfile` instead, which
+    reads bytes and is unaffected.
+
+    @raises ImageNotFoundError 文件不存在
+    @raises ImageDecodeError 文件存在但无法解码
+    """
+    try:
+        buffer = np.fromfile(str(path), dtype=np.uint8)
+    except OSError as exc:
+        raise ImageNotFoundError(f"图像文件不存在: {path}") from exc
+    if buffer.size == 0:
+        raise ImageDecodeError(f"图像文件为空: {path}")
+    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    if image is None:
+        raise ImageDecodeError(f"图像文件损坏，无法解码: {path}")
+    return image
 
 
 @dataclass
@@ -62,6 +88,9 @@ class Detector:
         self.video_track_lock = threading.Lock()
         self.model = YOLO(settings.model_path)
         self.track_model: YOLO | None = None
+        self.weight_estimator = WeightEstimator(settings.weight_model_path)
+        if not self.weight_estimator.available:
+            logger.info("估重不可用: %s", self.weight_estimator.reason)
         self._warmup()
 
     def _warmup(self) -> None:
@@ -75,7 +104,11 @@ class Detector:
         path = Path(file_path)
         if not path.is_file():
             raise ImageNotFoundError(f"图像文件不存在: {file_path}")
-        return self._predict(str(path), cfg)
+        # Decode here rather than handing the path to ultralytics: the model
+        # needs the pixels anyway for ripeness/weight, and this keeps reading
+        # Unicode-safe regardless of how ultralytics loads sources.
+        image = read_image(path)
+        return self._predict(image, cfg)
 
     def detect_frame(self, frame: np.ndarray, cfg: InferenceConfig) -> DetectionOutput:
         """Run inference on an OpenCV BGR frame (used by the video endpoint)."""
@@ -147,6 +180,10 @@ class Detector:
             int(height),
             min_conf=cfg.conf if track else None,
         )
+        # Ripeness and weight need the original pixels; only ndarray sources
+        # carry them (every path in this service decodes before predicting).
+        if isinstance(source, np.ndarray):
+            self._enrich_targets(targets, source)
         cost_ms = int(round((time.perf_counter() - started) * 1000))
         return DetectionOutput(
             image_width=int(width),
@@ -154,6 +191,46 @@ class Detector:
             targets=targets,
             cost_ms=cost_ms,
         )
+
+    def _enrich_targets(self, targets: list[Target], image: np.ndarray) -> None:
+        """Attach ripeness and weight estimates to fruit targets, in place.
+
+        Peduncles have no ripeness or weight. Weight is only filled when a
+        calibration model and camera parameters are both present; otherwise
+        `weightAvailable` is set to False and no number is invented.
+        """
+        for target in targets:
+            if target.targetCode not in {"RP", "UR"}:
+                continue
+
+            bbox = (target.bbox.x, target.bbox.y, target.bbox.width, target.bbox.height)
+            ripeness = estimate_ripeness(image, bbox)
+            if ripeness is not None:
+                target.ripeness = ripeness.stage
+                target.ripenessScore = round(ripeness.ripeness, 3)
+                target.redRatio = round(ripeness.red_ratio, 3)
+                target.greenRatio = round(ripeness.green_ratio, 3)
+                target.whiteRatio = round(ripeness.white_ratio, 3)
+
+            target.weightAvailable = self.weight_estimator.available
+            if not self.weight_estimator.available:
+                continue
+
+            # No segmentation model yet, so the fruit area comes from the
+            # bounding box corrected by an ellipse fill factor.
+            pixel_area = area_from_bbox(target.bbox.width, target.bbox.height)
+            estimate = self.weight_estimator.estimate(
+                pixel_area,
+                ripeness=ripeness.ripeness if ripeness is not None else None,
+                distance_m=self.settings.camera_distance_m,
+            )
+            if estimate is None:
+                continue
+            target.estimatedWeightG = estimate["estimatedWeightG"]
+            target.weightLowerG = estimate["weightLowerG"]
+            target.weightUpperG = estimate["weightUpperG"]
+            target.areaCm2 = estimate["areaCm2"]
+            target.weightConfidence = estimate["weightConfidence"]
 
     def _to_targets(  # type: ignore[no-untyped-def]
         self,
@@ -195,7 +272,6 @@ class Detector:
             y_end = max(y + 1, min(int(round(float(y2))), height))
             box_width = x_end - x
             box_height = y_end - y
-            pixel_area = box_width * box_height
 
             target = Target(
                 targetCode=code,
@@ -203,14 +279,10 @@ class Detector:
                 bbox=BBox(x=x, y=y, width=box_width, height=box_height),
                 className=class_name,
                 targetName=NAME_BY_CODE.get(code, "未知目标"),
-                ripeness=RIPENESS_BY_CODE.get(code),
-                pixelArea=pixel_area,
+                pixelArea=box_width * box_height,
                 trackId=int(track_id) if track_id is not None else None,
+                ripeness="不涉及" if code == "PD" else None,
             )
-            if code in {"RP", "UR"} and self.settings.pixel_weight_factor > 0:
-                target.estimatedWeightG = round(pixel_area * self.settings.pixel_weight_factor, 2)
-                if self.settings.weight_confidence > 0:
-                    target.weightConfidence = self.settings.weight_confidence
             targets.append(target)
 
         return targets

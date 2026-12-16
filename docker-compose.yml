@@ -1,0 +1,27 @@
+services:
+  webtask:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: strawberry-webtask:latest
+    container_name: strawberry-webtask
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_PATH: /app/run/v8s_strawberry/weights/best.pt
+      MODEL_VERSION: yolov8s-v2.0.0
+      DEVICE: cpu
+      # API_KEY: change-me
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    image: strawberry-web:latest
+    container_name: strawberry-web
+    ports:
+      - "9527:80"
+    depends_on:
+      - webtask
+    restart: unless-stopped

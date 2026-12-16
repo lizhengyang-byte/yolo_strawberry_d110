@@ -21,6 +21,7 @@ from .schemas import (
     VideoSummary,
     VideoTrackingSummary,
 )
+from .yield_forecast import YieldPredictor
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ class VideoProcessor:
         self.settings = settings
         self.api_configs = api_configs
         self.detector = detector
+        self.yield_predictor = YieldPredictor(settings.phenology_path)
 
     def process(
         self,
@@ -49,6 +51,7 @@ class VideoProcessor:
         max_frames: int,
         include_targets: bool,
         tracking: bool = True,
+        mean_temp_c: float | None = None,
     ) -> VideoResult:
         started = time.perf_counter()
 
@@ -109,6 +112,8 @@ class VideoProcessor:
         fruit_counts = [item.ripeCount + item.unripeCount for item in frames]
         harvest_frames = sum(1 for item in frames if item.ripeCount > 0)
         tracking_summary = self._tracking_summary(frames) if tracking else None
+        # Forecast needs stable track IDs to count each fruit once.
+        yield_forecast = self._yield_forecast(frames, mean_temp_c) if tracking else None
         summary = VideoSummary(
             processedFrames=processed,
             totalDetections=sum(item.targetCount for item in frames),
@@ -121,6 +126,7 @@ class VideoProcessor:
             harvestFrames=harvest_frames,
             harvestRatio=round(harvest_frames / processed, 4),
             tracking=tracking_summary,
+            yieldForecast=yield_forecast,
         )
 
         if not include_targets:
@@ -220,3 +226,38 @@ class VideoProcessor:
             uniqueStems=len(stems),
             untrackedDetections=untracked,
         )
+
+    def _yield_forecast(
+        self, frames: list[VideoFrameResult], mean_temp_c: float | None
+    ) -> dict:
+        """按 trackId 汇总果实并预测短期产量。
+
+        同一果实会在多帧出现，所以按 trackId 去重，取其观测到的**最高**成熟度
+        作为当前状态（转色是单调过程，后续帧更接近当前实况）。
+        """
+        by_track: dict[int, dict] = {}
+        for item in frames:
+            for target in item.targets or []:
+                if target.targetCode not in {"RP", "UR"}:
+                    continue
+                score = target.ripenessScore
+                if score is None:
+                    continue
+                key = target.trackId
+                if key is None:
+                    # 无 trackId 时无法跨帧去重，逐一计入会让计数虚高
+                    continue
+                current = by_track.get(key)
+                if current is None or score > current["ripeness"]:
+                    by_track[key] = {
+                        "ripeness": score,
+                        "trackId": key,
+                        "weightG": target.estimatedWeightG,
+                    }
+
+        prediction = self.yield_predictor.predict(
+            list(by_track.values()), mean_temp_c=mean_temp_c
+        )
+        payload = prediction.to_dict()
+        payload["trackedFruits"] = len(by_track)
+        return payload

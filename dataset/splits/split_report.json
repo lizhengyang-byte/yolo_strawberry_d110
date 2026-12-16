@@ -1,0 +1,12 @@
+{
+  "seed": 42,
+  "hash_threshold": 12,
+  "total_images": 813,
+  "duplicate_clusters": 67,
+  "cross_split_leaks_after": 0,
+  "sizes": {
+    "train": 609,
+    "val": 106,
+    "test": 98
+  }
+}

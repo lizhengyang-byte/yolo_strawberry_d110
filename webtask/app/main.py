@@ -114,10 +114,16 @@ def _service(request: Request) -> DetectionService:
 @app.get("/healthz")
 async def healthz(request: Request) -> dict:
     service = getattr(request.app.state, "service", None)
+    weight_info = service.detector.weight_estimator.info() if service else None
+    forecast_info = (
+        service.video_processor.yield_predictor.info() if service else None
+    )
     return {
         "status": "ok" if service else "starting",
         "modelVersion": settings.model_version,
         "device": service.detector.device if service else None,
+        "weight": weight_info,
+        "yieldForecast": forecast_info,
     }
 
 
@@ -166,6 +172,10 @@ async def eval_video(
     includeTargets: bool = Form(False),
     tracking: bool = Form(True),
     modelVersion: str | None = Form(None),
+    meanTempC: float | None = Form(
+        None,
+        description="未来平均气温（°C），产量预测需要；缺失时预测返回未标定说明",
+    ),
 ) -> ApiResponse:
     result = await _service(raw_request).video(
         upload=file,
@@ -178,6 +188,7 @@ async def eval_video(
         tracking=tracking,
         model_version=modelVersion,
         max_bytes=settings.max_video_mb * 1024 * 1024,
+        mean_temp_c=meanTempC,
     )
     return ApiResponse(
         code=200,

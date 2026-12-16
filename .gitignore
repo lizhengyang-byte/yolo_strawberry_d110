@@ -18,3 +18,14 @@ venv/
 
 # IDE
 .idea/
+
+# 前端（web/）
+web/node_modules/
+web/dist/
+web/.vite/
+web/*.local
+web/.DS_Store
+web/src/typings/components.d.ts.bak
+
+# Docker
+.docker/

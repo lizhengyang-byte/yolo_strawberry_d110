@@ -459,6 +459,18 @@
               }
             ],
             "title": "Modelversion"
+          },
+          "meanTempC": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meantempc",
+            "description": "未来平均气温（°C），产量预测需要；缺失时预测返回未标定说明"
           }
         },
         "type": "object",

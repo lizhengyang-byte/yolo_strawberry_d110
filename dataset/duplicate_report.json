@@ -1,0 +1,723 @@
+{
+  "threshold": 12,
+  "total_images": 813,
+  "duplicate_clusters": 67,
+  "cross_split_leaks": [
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "03e6b3f2990a6bb07bfbdf9dfc307670_21.jpg",
+        "6c11c0f6c6e34e40864e4ec3f8e08603_718.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "11be200641e086885430285ccf29664e_53.jpg",
+        "1d9096060d6242a4e9552ec9f997e5c5_680.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "145c79cdd5075363ea497254bee563f7_62.jpg",
+        "d7f472299cf557cdd43dd4ad449331d8_791.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "159afbba8cbcf006683f4a746b164f81_63.jpg",
+        "40169679f3be7a2ebfc16401ee25f1e7_693.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "1a17e06532626cc9accd6bf62794afce_75.jpg",
+        "c6fd6fcb1e38855fe282abd5913c9071_784.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "223939b351167578addb83a20608e5f6_94.jpg",
+        "a8e7ccb039727d43558c4e2148711975_758.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "227acb08550407f9079c352bbbb2b04c_96.jpg",
+        "4850b1c87a868fd919cf4a512e85f589_700.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "24872ce34a3926145e2c55958494ff09_103.jpg",
+        "f38ea9cc8af134c619c0b388e4531e9f_807.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "2542b61ed29a329dfd5ae57f834b63dc_108.jpg",
+        "1b01c21bfc3bb51235db7ccb8acf8c21_676.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "28a185d153dbc8e2b36372c58201a49f_115.jpg",
+        "cd04ee44473defe4b95a788f76b314a1_787.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "2c9a04add56db9079788e153942b913e_125.jpg",
+        "b7ba4af9350eadb6b8b2074bed0c2b6b_773.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "2fa3249f58f49af94b7daa016ca0b9b2_129.jpg",
+        "c1835cb990038ac9a1c7ae091350f94d_781.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "3261b2d06a4e2b856a6d52abb1b1d239_138.jpg",
+        "17eef0a7d62a78c75b6a44b8a7a2d275_674.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "374efb80f75cd2147fa59ea26a381bff_151.jpg",
+        "a1883a289a793e34399aed1afa4c5966_752.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "390857b0da015b41e64eb9d10732720b_160.jpg",
+        "e57dc3ed716394c8273855d54264f4b6_799.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "3bdf3c66677597e613e1719b2def635b_171.jpg",
+        "f56a895d289a00620bee36e2cbb3fd45_808.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "4542b70ced70f033885f6e0cb63a1d8f_199.jpg",
+        "4969b16710fb1488dfedbc5606e796dd_701.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "4e0ede21196adc8611a0fc7e7130a172_215.jpg",
+        "b80f84977a8b9cbf0867f8969023ce69_775.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "4f2cecec923e2ca0601532b005adf4c6_218.jpg",
+        "b94eecf30045595a9f7a790f8c2381f3_776.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "5217c4f95b361f89f4cd735a79130c44_226.jpg",
+        "aa8177556878026fb814e71a340b99d0_759.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "575a7e219abc0d2180f2ac8e4aedc56f_237.jpg",
+        "03bae3fdb1fefdc35a178eaf3d31ff64_661.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "5d79f75429dc64034bf5b0ff786bbac0_244.jpg",
+        "ded94362870766bc9186637923f68104_795.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "5d9098d682d4934299266f7737b65bef_245.jpg",
+        "be33783a2577ec46ed8581260bbc45e0_779.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "5e72f5c8fb437f86049e89d2e91645a9_247.jpg",
+        "a8a33c192956903ce4e35d9ef2f98140_757.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "603a27dbe0845197fb0972f885e9abab_251.jpg",
+        "1d3c081b12a066e94b1ac332fc845bbb_678.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "635c4bc0253c4d526e732f86a79cbc2b_258.jpg",
+        "381ee6d68160907a77ca2d9d1c4b33ce_690.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "64a0c07dd576fe233c13e00459600b1e_261.jpg",
+        "87cb2bb315c956c31ad254380a5f1177_733.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "6b0456c6c8d560bd6e40797882021574_277.jpg",
+        "b5385541dbd17587dc6030b9a68c8549_771.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "6b50d11ba7c678fdd51c7114f672d43c_279.jpg",
+        "07520195e7feb73158f7204b2e447f92_663.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "6d3309ebbd5e3567378635f0ef6e4ff7_283.jpg",
+        "b7c5317cb3b22e33bf838d0f5918f67c_774.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "6ed8589440e1664bf8a6966beaa86557_289.jpg",
+        "a5b53ad7ecb90587da6a9a497213aa2b_755.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "6f0e9c0caf6907882fe8a03c03bba7b7_290.jpg",
+        "ccfa9f044d511a055afd5784ddeb05dd_786.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "709ca91baafdcb4a3c176dafdd590c1a_294.jpg",
+        "9b3662f182daeb28d559ab05b0fd514b_748.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "7158d0e9f73e393090667a3174292200_296.jpg",
+        "6e293baa90a2d6bbabbf03c8120a0791_721.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "76c23bb5bd1d2c4d48a3a274c0c17869_309.jpg",
+        "40854b652027e9379a1e531f56fa1b52_695.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "7ad366edc82bcc97864cb631e065fce9_320.jpg",
+        "6260870c91b8166cfcbe93b12f5522dd_713.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "8920f0074cd0b32fcca2cdb86571aaaf_355.jpg",
+        "b00f2068a6c81132362b3bd2c66b9cce_765.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "8a73492c4d767869d32cf9490f1129a1_356.jpg",
+        "9fdcd5b72881e1f9bf6a94202948179c_751.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "8d091d28bd61ef3d1cba5b64f6e8a889_361.jpg",
+        "a1df82a5ee62b0f3bb2dc0dfb3580916_753.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "8f998704daf98e38ab65cb67793be3d0_368.jpg",
+        "116801a658ef88312240a6d94072b130_670.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "90fa34d0036c4b995fd05edded8e19bc_373.jpg",
+        "3d26ba6b5b4a5f0df3a553d84624a3ad_692.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "93e95e7f4effea2326bf68411e01f54f_379.jpg",
+        "2800acf5c900546e96c8664d43a86a3c_683.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "95db37bbf9a9fb81dce0ea7f15f85ce4_387.jpg",
+        "e7a201c0311dff8b958f8c589f0299c6_800.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "a813f71559db80c5aaed44a5dfefb3ad_438.jpg",
+        "cf92c2bfa853cf89700e34545e35c93f_788.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "a90dcbf4c5dc269284c7b2898463003d_445.jpg",
+        "a7ad4fd6dfa66db12013664877a06eed_756.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "ac53cd890dad7c92e0ca796479a41245_457.jpg",
+        "daede6ac211e9c4d32fe7d7a6309e779_794.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "b3d9042e3779245b4427308412a507a2_475.jpg",
+        "9d924e36115f3d9d15c725c30ddd253e_750.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "b76ecd07ed800e598e2ec052fdcd1d0e_484.jpg",
+        "6a71235a66f48be52a4ceca20d0d2a9e_716.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "b9c91a6ea47a5c7f53cab1347ddbabba_490.jpg",
+        "b267a8c4164c0b619c075f7b8634344f_768.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "bc0240b7afd82bdac842a052f9596867_493.jpg",
+        "02af352dd4a32a7ef414e5d1d85a274f_659.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "bfb35d8b64d3854055457fe9b166126e_500.jpg",
+        "6db22bda98a9f3f5ff68db96b6f439e8_720.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "c3369d040463a1b999bc6665225bbc03_509.jpg",
+        "112161ec463d640e8da630b53058fbca_669.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "caa18f41741a461348f6e7b7012ac79e_523.jpg",
+        "9a3ba4f41f064cb39bb1b85132de26f5_747.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "d0a59f636b7fc79933e2772beb19d6b4_539.jpg",
+        "70fa35a8609dae5d20cb79e58d4c9e71_723.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "d39889e72d5f8d0f7a89875d3fc32c7e_551.jpg",
+        "b1aaa48aac691ad4e0fe278d76546adf_767.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "d6a1d50038bb987f030a30a82f0a102d_563.jpg",
+        "96048928fe128e3c2725810a113a1b7e_743.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "e246210f5f362cc7e9b29b35c2b24e69_590.jpg",
+        "f76828c6b99efc5fd867689c5ce79f73_809.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "e596d8ddb52d08623a14b500c8ea11ac_602.jpg",
+        "d01ca5dc502021a2ce5eddbbf3d5e015_789.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "e6df18b4f0d32ee2f1e052c6df8411d0_608.jpg",
+        "b0e4c7d33d44c87ce69f3ef43cc20c71_766.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "e71f286d5acb157d6319149837f0f452_609.jpg",
+        "b7a3acadc7da3df634bf5723b63b1767_772.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "ea99cd3aa002a58af2e1ee97f6dd4d4e_617.jpg",
+        "560bcf2d29a3f6a19e6ad2200f1674e2_705.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "ee3f35b038d9b02b6c411634a140b699_626.jpg",
+        "cc5436f4e993456c2e664931fb238f0f_785.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "f849d5732fa8dd66e37cd2824f8e8bbd_647.jpg",
+        "587c18f3d3712d02736082c4b24aba49_709.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "f9990d6fa28e8c12fc41f162bde7ff92_649.jpg",
+        "aca4ee60536128691fe9509d404f8d51_760.jpg"
+      ],
+      "size": 2
+    },
+    {
+      "splits": [
+        "train",
+        "val"
+      ],
+      "files": [
+        "ffff98b71e355de70908a607f2c306c8_657.jpg",
+        "da046eb2e759a5222afa503a097dd28a_793.jpg"
+      ],
+      "size": 2
+    }
+  ],
+  "unreadable": []
+}

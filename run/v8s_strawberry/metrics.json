@@ -1,0 +1,21 @@
+{
+  "model": "yolov8s.pt",
+  "epochs": 300,
+  "imgsz": 640,
+  "batch": 8,
+  "data": "C:\\Users\\30353\\Desktop\\桌面整理\\02_科研与AI项目\\yolo_strawberry_d110\\dataset\\data_split.yaml",
+  "val": {
+    "metrics/precision(B)": 0.65282,
+    "metrics/recall(B)": 0.67197,
+    "metrics/mAP50(B)": 0.67658,
+    "metrics/mAP50-95(B)": 0.34953,
+    "fitness": 0.34953
+  },
+  "test": {
+    "metrics/precision(B)": 0.65193,
+    "metrics/recall(B)": 0.65728,
+    "metrics/mAP50(B)": 0.66871,
+    "metrics/mAP50-95(B)": 0.34237,
+    "fitness": 0.34237
+  }
+}

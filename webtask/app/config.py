@@ -36,10 +36,33 @@ def _env_float(name: str, default: float) -> float:
 
 
 def _default_model_path() -> str:
-    trained = PROJECT_ROOT / "run" / "v8n_strawberry_base" / "weights" / "best.pt"
-    if trained.is_file():
-        return str(trained)
+    """默认权重：优先用无泄漏划分训练出的 v8s，其次旧 v8n，最后原始预训练。
+
+    v8s 在 test 集上（98 张，conf=0.25）：P=0.687 R=0.679 F1=0.683，
+    旧 v8n 为 P=0.183 R=0.380 F1=0.247。默认置信度阈值保持 0.25。
+    """
+    for candidate in (
+        PROJECT_ROOT / "run" / "v8s_strawberry" / "weights" / "best.pt",
+        PROJECT_ROOT / "run" / "v8n_strawberry_base" / "weights" / "best.pt",
+    ):
+        if candidate.is_file():
+            return str(candidate)
     return str(PROJECT_ROOT / "yolov8n.pt")
+
+
+def _default_model_version() -> str:
+    """版本号跟随实际加载的权重，避免响应里报出与权重不符的版本。
+
+    版本号是接口契约的一部分（`modelVersion` 会回传给平台并落库），因此
+    必须与 `model_path` 保持一致；用 MODEL_PATH 显式指定其它权重时需同时
+    设置 MODEL_VERSION。
+    """
+    stem = Path(_default_model_path()).parents[1].name
+    if stem == "v8s_strawberry":
+        return "yolov8s-v2.0.0"
+    if stem == "v8n_strawberry_base":
+        return "yolov8n-v1.0.0"
+    return "yolov8n-pretrained"
 
 
 @dataclass(frozen=True)
@@ -61,8 +84,9 @@ class Settings:
     callback_backoff: tuple[float, ...]
     max_concurrency: int
     max_video_mb: int
-    pixel_weight_factor: float
-    weight_confidence: float
+    weight_model_path: str
+    camera_distance_m: float | None
+    phenology_path: str
     api_configs_file: str
 
 
@@ -88,7 +112,7 @@ def load_settings() -> Settings:
 
     return Settings(
         model_path=_env_str("MODEL_PATH", _default_model_path()),
-        model_version=_env_str("MODEL_VERSION", "yolov8n-v1.0.0"),
+        model_version=_env_str("MODEL_VERSION", _default_model_version()),
         device=_env_str("DEVICE", ""),
         imgsz=max(32, _env_int("IMGSZ", 640)),
         conf=min(1.0, max(0.0, _env_float("CONF", 0.25))),
@@ -102,8 +126,15 @@ def load_settings() -> Settings:
         callback_backoff=backoff,
         max_concurrency=max(1, _env_int("MAX_CONCURRENCY", 2)),
         max_video_mb=max(1, _env_int("MAX_VIDEO_MB", 200)),
-        pixel_weight_factor=max(0.0, _env_float("PIXEL_WEIGHT_FACTOR", 0.0)),
-        weight_confidence=min(1.0, max(0.0, _env_float("WEIGHT_CONFIDENCE", 0.0))),
+        weight_model_path=_env_str(
+            "WEIGHT_MODEL_PATH", str(PROJECT_ROOT / "models" / "weight_model.json")
+        ),
+        # Per-observation camera distance; None falls back to the distance
+        # recorded in the calibration file.
+        camera_distance_m=_env_float("CAMERA_DISTANCE_M", 0.0) or None,
+        phenology_path=_env_str(
+            "PHENOLOGY_PATH", str(PROJECT_ROOT / "models" / "phenology.json")
+        ),
         api_configs_file=_env_str("API_CONFIGS_FILE", str(WEBTASK_DIR / "configs.json")),
     )
 
