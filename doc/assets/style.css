@@ -1,0 +1,201 @@
+/* ============================================================
+   草莓果实识别与产量预测系统 — 产品介绍文档样式
+   品牌色：红 #e5384f / 绿 #5bb974 / 棕 #a67c52 / 深 #2b2f36 / 灰 #7a8290
+   用于 pandoc MD → HTML → Chrome print-to-pdf
+   ============================================================ */
+
+@page {
+  size: A4;
+  margin: 20mm 16mm 18mm 16mm;
+}
+
+:root {
+  --red: #e5384f;
+  --green: #5bb974;
+  --brown: #a67c52;
+  --dark: #2b2f36;
+  --grey: #7a8290;
+  --light: #f4f6f8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
+    "Source Han Sans SC", sans-serif;
+  font-size: 11pt;
+  line-height: 1.75;
+  color: var(--dark);
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------- 标题 ---------- */
+h1 {
+  font-size: 28pt;
+  line-height: 1.3;
+  color: var(--dark);
+  text-align: center;
+  margin: 4mm 0 2mm 0;
+  letter-spacing: 1px;
+  page-break-before: avoid;
+}
+
+h1::after {
+  content: "";
+  display: block;
+  width: 64mm;
+  height: 4px;
+  margin: 5mm auto 0 auto;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--red), var(--green));
+}
+
+h2 {
+  font-size: 17pt;
+  color: var(--dark);
+  margin: 9mm 0 4mm 0;
+  padding: 2mm 0 2mm 4mm;
+  border-left: 5px solid var(--red);
+  background: linear-gradient(90deg, #fdeef0 0%, #ffffff 70%);
+  page-break-after: avoid;
+}
+
+h3 {
+  font-size: 13pt;
+  color: var(--green);
+  margin: 6mm 0 2.5mm 0;
+  page-break-after: avoid;
+}
+
+/* ---------- 引言 / 标语 ---------- */
+blockquote {
+  margin: 3mm 0 4mm 0;
+  padding: 4mm 6mm;
+  background: var(--light);
+  border-left: 6px solid var(--green);
+  border-radius: 0 4px 4px 0;
+  color: #3c434c;
+  font-size: 12.5pt;
+}
+
+blockquote p {
+  margin: 0;
+}
+
+/* ---------- 强调 ---------- */
+strong {
+  color: var(--red);
+  font-weight: 700;
+}
+
+/* ---------- 段落 ---------- */
+p {
+  margin: 2mm 0 3mm 0;
+  text-align: justify;
+}
+
+/* ---------- 列表 ---------- */
+ul, ol {
+  margin: 2mm 0 3.5mm 0;
+  padding-left: 8mm;
+}
+
+li {
+  margin: 1.2mm 0;
+}
+
+li::marker {
+  color: var(--green);
+}
+
+/* ---------- 表格 ---------- */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4mm 0 6mm 0;
+  font-size: 10pt;
+  page-break-inside: avoid;
+}
+
+thead {
+  display: table-header-group;
+}
+
+th {
+  background: var(--dark);
+  color: #ffffff;
+  font-weight: 600;
+  text-align: left;
+  padding: 2.5mm 3mm;
+  border: 1px solid var(--dark);
+}
+
+td {
+  padding: 2.2mm 3mm;
+  border: 1px solid #dfe3e8;
+  vertical-align: top;
+}
+
+tbody tr:nth-child(even) {
+  background: var(--light);
+}
+
+tbody tr:hover {
+  background: #eaf6ee;
+}
+
+/* ---------- 图片 ---------- */
+figure {
+  margin: 5mm 0 6mm 0;
+  text-align: center;
+  page-break-inside: avoid;
+}
+
+img {
+  max-width: 92%;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 3px 12px rgba(43, 47, 54, 0.12);
+  border: 1px solid #eceff2;
+}
+
+figcaption {
+  margin-top: 2mm;
+  font-size: 9.5pt;
+  color: var(--grey);
+}
+
+/* ---------- 分隔线 ---------- */
+hr {
+  border: none;
+  height: 2px;
+  margin: 7mm 0;
+  background: linear-gradient(90deg, transparent, #d8dde2, transparent);
+}
+
+/* ---------- 页脚说明 ---------- */
+p:last-child em {
+  color: var(--grey);
+}
+
+/* ---------- 分页控制 ---------- */
+h2 + p, h2 + figure, h3 + p, h3 + table, h3 + figure {
+  page-break-before: auto;
+}
+
+/* 避免孤立标题 */
+h1, h2, h3 {
+  page-break-inside: avoid;
+}
+
+figure, table, blockquote {
+  page-break-inside: avoid;
+}
