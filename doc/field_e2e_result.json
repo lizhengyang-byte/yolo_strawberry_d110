@@ -1,0 +1,714 @@
+{
+  "video": {
+    "name": "field-test-4k.mp4",
+    "sizeBytes": 23054858,
+    "width": 1920,
+    "height": 1080,
+    "fps": 25.0,
+    "durationMs": 48000,
+    "totalFrames": 1200
+  },
+  "request": {
+    "sampleFps": 5.0,
+    "maxFrames": 120,
+    "tracking": true,
+    "meanTempC": 18.0,
+    "apiConfigId": 1
+  },
+  "modelVersion": "yolov8s-v2.0.0",
+  "wallSeconds": 5.44,
+  "costMs": 5335,
+  "processedFrames": 120,
+  "actualSampleFps": 5.0,
+  "fpsThroughput": 22.05,
+  "summary": {
+    "totalDetections": 633,
+    "ripeDetections": 555,
+    "unripeDetections": 69,
+    "stemDetections": 9,
+    "harvestRatio": 0.95,
+    "tracking": {
+      "enabled": true,
+      "tracker": "bytetrack",
+      "totalTracks": 64,
+      "uniqueFruits": 62,
+      "uniqueRipe": 60,
+      "uniqueUnripe": 2,
+      "uniqueStems": 2,
+      "untrackedDetections": 0
+    },
+    "grades": {
+      "greenDetections": 2,
+      "turningDetections": 136,
+      "ripeDetections": 486,
+      "uniqueGreen": 0,
+      "uniqueTurning": 14,
+      "uniqueRipe": 48
+    }
+  },
+  "weights": {
+    "literatureRangeG": [
+      4.2,
+      33.0
+    ],
+    "fruitDetections": 624,
+    "refusedDetections": 28,
+    "perDetection": {
+      "count": 596,
+      "min": 2.28,
+      "median": 10.59,
+      "mean": 10.84,
+      "max": 32.85,
+      "aboveLiteratureMax": 0,
+      "belowLiteratureMin": 79
+    },
+    "perTrack": {
+      "count": 61,
+      "min": 2.76,
+      "median": 10.28,
+      "mean": 12.2,
+      "max": 29.21,
+      "aboveLiteratureMax": 0,
+      "belowLiteratureMin": 2
+    }
+  },
+  "yieldForecast": {
+    "calibrated": false,
+    "reason": "1 个可采果实未估出重量（超出文献实测果重上限或缺少像素尺度），总重只含已估重的果实，上界已按文献实测上限补足",
+    "note": "经验估算·未标定：发育进度锚点取自 Jia 等 2016 的开花后天数分期，积温取文献值 536–558 度·日（基点 3°C），未用本项目田间跟踪数据标定",
+    "horizonDays": 14,
+    "meanTempC": 18.0,
+    "dailyGdd": 15.0,
+    "extrapolated": false,
+    "ripeNow": 48,
+    "readyWithinHorizon": 62,
+    "projectedYieldG": 744.3,
+    "projectedYieldLowerG": 363.7,
+    "projectedYieldUpperG": 1545.9,
+    "excludedFruits": 1,
+    "yieldIsPartial": true,
+    "fruits": [
+      {
+        "trackId": 1,
+        "ripeness": 0.986,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 8,
+        "ripeness": 0.569,
+        "progress": 0.819,
+        "remainingGdd": 99.1,
+        "daysToRipe": 6.6,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 5.7,
+        "daysToRipeUpper": 7.5
+      },
+      {
+        "trackId": 13,
+        "ripeness": 0.992,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 51,
+        "ripeness": 0.979,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 64,
+        "ripeness": 0.966,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 90,
+        "ripeness": 0.842,
+        "progress": 0.949,
+        "remainingGdd": 28.1,
+        "daysToRipe": 1.9,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 1.0,
+        "daysToRipeUpper": 2.7
+      },
+      {
+        "trackId": 121,
+        "ripeness": 0.956,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 311,
+        "ripeness": 0.999,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 366,
+        "ripeness": 0.985,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 373,
+        "ripeness": 0.264,
+        "progress": 0.674,
+        "remainingGdd": 178.4,
+        "daysToRipe": 11.9,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 11.0,
+        "daysToRipeUpper": 12.8
+      },
+      {
+        "trackId": 391,
+        "ripeness": 0.993,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 393,
+        "ripeness": 0.979,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 394,
+        "ripeness": 0.997,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 398,
+        "ripeness": 0.85,
+        "progress": 0.952,
+        "remainingGdd": 26.0,
+        "daysToRipe": 1.7,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.9,
+        "daysToRipeUpper": 2.6
+      },
+      {
+        "trackId": 412,
+        "ripeness": 0.997,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 413,
+        "ripeness": 1.0,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 415,
+        "ripeness": 0.999,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 416,
+        "ripeness": 0.975,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 417,
+        "ripeness": 0.953,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 418,
+        "ripeness": 0.985,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 419,
+        "ripeness": 0.997,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 420,
+        "ripeness": 0.78,
+        "progress": 0.919,
+        "remainingGdd": 44.2,
+        "daysToRipe": 2.9,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 2.1,
+        "daysToRipeUpper": 3.8
+      },
+      {
+        "trackId": 422,
+        "ripeness": 0.964,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 431,
+        "ripeness": 0.836,
+        "progress": 0.946,
+        "remainingGdd": 29.7,
+        "daysToRipe": 2.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 1.1,
+        "daysToRipeUpper": 2.8
+      },
+      {
+        "trackId": 459,
+        "ripeness": 0.941,
+        "progress": 0.996,
+        "remainingGdd": 2.3,
+        "daysToRipe": 0.2,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 1.0
+      },
+      {
+        "trackId": 460,
+        "ripeness": 0.998,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 462,
+        "ripeness": 0.894,
+        "progress": 0.973,
+        "remainingGdd": 14.6,
+        "daysToRipe": 1.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.1,
+        "daysToRipeUpper": 1.8
+      },
+      {
+        "trackId": 466,
+        "ripeness": 0.957,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 479,
+        "ripeness": 0.96,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 481,
+        "ripeness": 0.988,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 515,
+        "ripeness": 0.989,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 633,
+        "ripeness": 0.984,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 634,
+        "ripeness": 0.999,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 636,
+        "ripeness": 0.997,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 640,
+        "ripeness": 0.976,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 647,
+        "ripeness": 0.95,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 661,
+        "ripeness": 0.781,
+        "progress": 0.92,
+        "remainingGdd": 44.0,
+        "daysToRipe": 2.9,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 2.1,
+        "daysToRipeUpper": 3.8
+      },
+      {
+        "trackId": 662,
+        "ripeness": 0.999,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 676,
+        "ripeness": 0.998,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 682,
+        "ripeness": 0.956,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 694,
+        "ripeness": 0.999,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 728,
+        "ripeness": 0.971,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 729,
+        "ripeness": 0.973,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 730,
+        "ripeness": 0.97,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 731,
+        "ripeness": 0.846,
+        "progress": 0.951,
+        "remainingGdd": 27.1,
+        "daysToRipe": 1.8,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.9,
+        "daysToRipeUpper": 2.7
+      },
+      {
+        "trackId": 735,
+        "ripeness": 0.975,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 738,
+        "ripeness": 0.963,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 745,
+        "ripeness": 0.992,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 746,
+        "ripeness": 0.995,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 749,
+        "ripeness": 0.615,
+        "progress": 0.841,
+        "remainingGdd": 87.1,
+        "daysToRipe": 5.8,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 4.9,
+        "daysToRipeUpper": 6.7
+      },
+      {
+        "trackId": 751,
+        "ripeness": 0.873,
+        "progress": 0.963,
+        "remainingGdd": 20.0,
+        "daysToRipe": 1.3,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.5,
+        "daysToRipeUpper": 2.2
+      },
+      {
+        "trackId": 752,
+        "ripeness": 0.946,
+        "progress": 0.998,
+        "remainingGdd": 1.0,
+        "daysToRipe": 0.1,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.9
+      },
+      {
+        "trackId": 775,
+        "ripeness": 0.951,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 785,
+        "ripeness": 0.981,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 786,
+        "ripeness": 0.993,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 787,
+        "ripeness": 0.972,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 790,
+        "ripeness": 0.804,
+        "progress": 0.931,
+        "remainingGdd": 38.0,
+        "daysToRipe": 2.5,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 1.7,
+        "daysToRipeUpper": 3.4
+      },
+      {
+        "trackId": 816,
+        "ripeness": 1.0,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 817,
+        "ripeness": 1.0,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 818,
+        "ripeness": 0.972,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 819,
+        "ripeness": 0.998,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      },
+      {
+        "trackId": 821,
+        "ripeness": 0.999,
+        "progress": 1.0,
+        "remainingGdd": 0.0,
+        "daysToRipe": 0.0,
+        "readyWithinHorizon": true,
+        "daysToRipeLower": 0.0,
+        "daysToRipeUpper": 0.0
+      }
+    ],
+    "trackedFruits": 62
+  }
+}

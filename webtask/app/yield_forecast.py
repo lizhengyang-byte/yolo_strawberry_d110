@@ -67,6 +67,7 @@ import json
 
 from .empirical import (
     HORIZON_DAYS_MAX,
+    MAX_PLAUSIBLE_WEIGHT_G,
     PHENOLOGY_NOTE,
     PROGRESS_BAND,
     empirical_progress,
@@ -204,6 +205,12 @@ class YieldPrediction:
     projected_yield_upper_g: float | None = None
     """总重的假设带（由各果估重区间累加得到，不是统计置信区间）"""
 
+    excluded_fruits: int = 0
+    """未估出重量的可采果实数（拒估或缺少像素尺度）"""
+
+    yield_is_partial: bool = False
+    """总重是否只含已估重的果实（此时 `excluded_fruits` > 0，上界已按文献上限补足）"""
+
     def to_dict(self) -> dict:
         payload = {
             "calibrated": self.calibrated,
@@ -228,6 +235,8 @@ class YieldPrediction:
                 if self.projected_yield_upper_g is None
                 else round(self.projected_yield_upper_g, 1)
             ),
+            "excludedFruits": self.excluded_fruits,
+            "yieldIsPartial": self.yield_is_partial,
             "fruits": [fruit.to_dict() for fruit in self.fruits],
         }
         return payload
@@ -372,6 +381,7 @@ class YieldPredictor:
         yield_lower = 0.0
         yield_upper = 0.0
         yield_complete = True
+        excluded = 0
 
         for fruit in fruits:
             ripeness = float(fruit.get("ripeness", 0.0))
@@ -388,6 +398,7 @@ class YieldPredictor:
                 weight = fruit.get("weightG")
                 if weight is None:
                     yield_complete = False
+                    excluded += 1
                 else:
                     yield_g += float(weight)
                     yield_lower += float(fruit.get("weightLowerG", weight))
@@ -405,8 +416,15 @@ class YieldPredictor:
             )
 
         complete = bool(ready and yield_complete)
+        reason = ""
+        if excluded:
+            reason = (
+                f"{excluded} 个可采果实缺少估重，总重不完整，不出数；"
+                "可参考 ripeNow/readyWithinHorizon 与逐果天数"
+            )
         return YieldPrediction(
             calibrated=True,
+            reason=reason,
             horizon_days=horizon,
             mean_temp_c=mean_temp_c,
             daily_gdd=daily_gdd,
@@ -418,6 +436,7 @@ class YieldPredictor:
             projected_yield_g=yield_g if complete else None,
             projected_yield_lower_g=yield_lower if complete else None,
             projected_yield_upper_g=yield_upper if complete else None,
+            excluded_fruits=excluded,
         )
 
     def _predict_empirical(
@@ -431,6 +450,9 @@ class YieldPredictor:
         始终 `calibrated=False` 并带 `PHENOLOGY_NOTE`。缺少气温、或气温不高于
         基点温度时**不给天数**——积温换算不了，这不属于"估不准"而是"算不出来"；
         但逐果的可观测事实（成熟度、已成熟与否）照常返回，不因此清空。
+
+        有可采果实未估出重量时总重照常给出，但标 `yieldIsPartial=true`：
+        点估计与下界只含已估重的果实，上界按文献实测上限把未估重的果实补足。
         """
         horizon = horizon_days or HORIZON_DAYS_MAX
         if horizon > HORIZON_DAYS_MAX:
@@ -463,7 +485,7 @@ class YieldPredictor:
         yield_g = 0.0
         yield_lower = 0.0
         yield_upper = 0.0
-        yield_complete = True
+        excluded = 0
 
         for fruit in fruits:
             ripeness = float(fruit.get("ripeness", 0.0))
@@ -489,7 +511,7 @@ class YieldPredictor:
                 ready += 1
                 weight = fruit.get("weightG")
                 if weight is None:
-                    yield_complete = False
+                    excluded += 1
                 else:
                     yield_g += float(weight)
                     yield_lower += float(fruit.get("weightLowerG", weight))
@@ -508,11 +530,22 @@ class YieldPredictor:
                 )
             )
 
-        # 天数算不出来时不报总重：跨度内可采的果数本身就不确定
-        complete = bool(ready and yield_complete and not no_days_reason)
+        # 天数算不出来时不报总重：跨度内可采的果数本身就不确定。
+        partial = bool(excluded)
+        if partial:
+            # 未估出重量的果实：点估计与下界按 0 计，上界按文献实测上限补足，
+            # 让"部分果实"的总重不会被当成全量，也不会被悄悄少算。
+            yield_upper += excluded * MAX_PLAUSIBLE_WEIGHT_G
+        complete = bool(ready and not no_days_reason)
+        reason = no_days_reason
+        if not reason and partial:
+            reason = (
+                f"{excluded} 个可采果实未估出重量（超出文献实测果重上限或缺少像素尺度），"
+                "总重只含已估重的果实，上界已按文献实测上限补足"
+            )
         return YieldPrediction(
             calibrated=False,
-            reason=no_days_reason,
+            reason=reason,
             note=PHENOLOGY_NOTE,
             horizon_days=horizon,
             mean_temp_c=mean_temp_c,
@@ -526,6 +559,8 @@ class YieldPredictor:
             projected_yield_g=yield_g if complete else None,
             projected_yield_lower_g=yield_lower if complete else None,
             projected_yield_upper_g=yield_upper if complete else None,
+            excluded_fruits=excluded,
+            yield_is_partial=partial,
         )
 
     def info(self) -> dict:

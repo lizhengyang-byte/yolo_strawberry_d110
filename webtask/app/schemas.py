@@ -52,7 +52,11 @@ class Target(BaseModel):
         default=None, description="估重是否来自真实标定；false 表示经验估算·未标定"
     )
     weightEstimateNote: str | None = Field(
-        default=None, description="经验估算说明（中文），标定时不返回"
+        default=None,
+        description=(
+            "经验估算说明（中文），标定时不返回；拒估时写明原因。"
+            "weightAvailable=false 时该字段可能仍存在，用于解释拒估原因"
+        ),
     )
     weightScaleSource: str | None = Field(
         default=None, description="像素尺度来源：camera 或 median_fruit_width[_few]"
@@ -88,6 +92,9 @@ class ImageResult(BaseModel):
     )
     weightUnavailableReason: str | None = Field(
         default=None, description="估重不出数的原因，供前端提示"
+    )
+    weightRefusedCount: int | None = Field(
+        default=None, ge=0, description="因估重超出文献实测上限而被拒估的果实数"
     )
     weightEstimateNote: str | None = Field(
         default=None, description="经验估算说明（中文），标定时不返回"

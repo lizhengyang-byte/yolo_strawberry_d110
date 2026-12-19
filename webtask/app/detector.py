@@ -13,7 +13,12 @@ import numpy as np
 from ultralytics import YOLO
 
 from .config import InferenceConfig, Settings
-from .empirical import MAX_FRUIT_ASPECT_RATIO, MIN_REFERENCE_FRUITS, REFERENCE_CLASS
+from .empirical import (
+    ESTIMATE_REFUSED_NOTE,
+    MAX_FRUIT_ASPECT_RATIO,
+    MIN_REFERENCE_FRUITS,
+    REFERENCE_CLASS,
+)
 from .errors import ImageDecodeError, ImageNotFoundError, InferenceError
 from .ripeness import estimate_ripeness, grade_of
 from .schemas import BBox, Target
@@ -202,8 +207,8 @@ class Detector:
         """Attach ripeness and weight to fruit targets, in place (single image).
 
         Weight needs no pixels, so it is split out into `attach_weights`: the
-        video path re-runs it after all frames are collected, using one median
-        over the whole clip instead of a noisy per-frame median.
+        video path calls it per frame while collecting, because a moving camera
+        changes the pixel scale from frame to frame.
         """
         self.attach_ripeness(targets, image)
         self.attach_weights(targets)
@@ -242,6 +247,9 @@ class Detector:
         (`webtask/app/empirical.py`) unless `ESTIMATION_MODE=off`. Every
         empirical number carries `weightCalibrated=False` and a note, so callers
         can never mistake it for a measurement.
+
+        经验模式下估重超出文献实测上限的果实**拒估**（`weightAvailable=False`，
+        `weightEstimateNote` 写明原因），不给出文献里从未观测到的果重。
 
         @param reference_width_px 像素尺度的参考框短边（像素）；None 时由本组
             目标自行取中位数（没有成熟果则不估重，不编造）
@@ -291,6 +299,7 @@ class Detector:
                     ripeness=target.ripenessScore,
                     distance_m=self.settings.camera_distance_m,
                 )
+                refused = False
             else:
                 estimate = estimator.estimate_empirical(
                     target.bbox.width,
@@ -299,8 +308,11 @@ class Detector:
                     scale_label=scale_label,
                     distance_m=self.settings.camera_distance_m,
                 )
+                refused = estimate is None
             if estimate is None:
                 target.weightAvailable = False
+                if refused:
+                    target.weightEstimateNote = ESTIMATE_REFUSED_NOTE
                 continue
             target.estimatedWeightG = estimate["estimatedWeightG"]
             target.weightLowerG = estimate["weightLowerG"]

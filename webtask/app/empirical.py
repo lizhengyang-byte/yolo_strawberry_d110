@@ -70,6 +70,16 @@ INTERVAL_SELF_SCALE = (0.5, 2.0)
 INTERVAL_SELF_SCALE_FEW = (0.34, 2.7)
 INTERVAL_CAMERA_SCALE = (0.7, 1.4)
 
+# 文献实测果重上限（g），经验估算超过它就**拒估**（返回 None，不出数）。
+# 来源同 REFERENCE_FRUIT_WIDTH_MM：Horticulturae 2025 实测质量范围 4.2–33.0 g。
+# 为什么会超：自标定尺度假设"图中成熟果短边中位数 = 文献均值果宽"。同图/同帧里
+# 远近果实混在一起、或参考中位数被远处小果拉低时，近处大果会被算成几十上百克
+# （实测手持田间视频里出现过 310 g），这是文献里从未观测到的果重，不能给。
+# 只卡上限：低于 4.2 g 的多为未成熟果或被遮挡的局部视图，只会让合计偏保守，且
+# 已有 `occluded` 标记与假设带覆盖；卡下限会误伤大量未成熟果（test 集实测 41%
+# 的未成熟果低于该值）。
+MAX_PLAUSIBLE_WEIGHT_G = 33.0
+
 # 未成熟果的成熟度修正系数：0 表示不修正。
 # 依据：Ornelas-Paz 等 2013（Albion，六个成熟阶段）报告"生物测量指标与含水率
 # 在成熟过程中无显著变化"，故不按成熟度缩放质量。
@@ -99,6 +109,11 @@ MAX_FRUIT_ASPECT_RATIO = 1.6
 ESTIMATE_NOTE = (
     "经验估算·未标定：系数取自公开文献（密度 0.93 g/cm³、果厚/果宽 0.90、"
     "参考果宽 28.6 mm），未在本项目场景标定，仅供趋势参考，不可作为实测值"
+)
+
+ESTIMATE_REFUSED_NOTE = (
+    f"经验估算拒估：估重超出文献实测果重上限 {MAX_PLAUSIBLE_WEIGHT_G} g"
+    "（品种/果形与文献不符，或自标定像素尺度在本图/本帧不成立），不出数"
 )
 
 
@@ -155,7 +170,8 @@ def empirical_weight(
     - `reference_width_px`：图中果实外接矩形短边的中位数，按"它等于文献
       均值果宽 28.6 mm"反推尺度（自标定，绝对尺度是假设）。
 
-    两者都缺失、或尺寸非正时返回 None（不编造）。
+    两者都缺失、尺寸非正、或估重超出文献实测上限（`MAX_PLAUSIBLE_WEIGHT_G`）时
+    返回 None（不编造）。拒估原因见 `ESTIMATE_REFUSED_NOTE`。
     """
     if bbox_width_px <= 0 or bbox_height_px <= 0:
         return None
@@ -177,6 +193,9 @@ def empirical_weight(
     thickness_mm = width_mm * THICKNESS_WIDTH_RATIO
     volume_cm3 = ELLIPSOID_FACTOR * length_mm * width_mm * thickness_mm / 1000.0
     weight_g = FRUIT_DENSITY_G_CM3 * volume_cm3
+    if weight_g > MAX_PLAUSIBLE_WEIGHT_G:
+        # 超出文献实测范围 → 自标定假设不成立，拒估
+        return None
 
     if scale_source == "camera":
         low_factor, high_factor = INTERVAL_CAMERA_SCALE
@@ -268,7 +287,7 @@ def sources() -> list[dict]:
             "url": "https://doi.org/10.1002/jfpe.14023",
         },
         {
-            "coefficient": "果厚/果宽 0.902；参考果宽 28.6 mm",
+            "coefficient": "果厚/果宽 0.902；参考果宽 28.6 mm；实测果重上限 33.0 g",
             "source": (
                 "MDPI Horticulturae 2025, 11(11):1281 —— 实测均值 L=34.0 / W=28.6 / "
                 "T=25.8 mm，质量 12.3 g（范围 4.2–33.0 g）"

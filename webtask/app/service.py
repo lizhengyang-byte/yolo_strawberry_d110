@@ -307,6 +307,13 @@ class DetectionService:
         ]
         estimator = self.detector.weight_estimator
         weight_available = estimator.available
+        refused = sum(
+            1
+            for target in output.targets
+            if target.targetCode in {"RP", "UR"}
+            and not target.weightAvailable
+            and target.weightEstimateNote
+        )
         # Grade counts are cut from the colour score, independent of targetCode:
         # a box the detector calls UR can still score as 成熟果 and vice versa.
         grades = [
@@ -338,6 +345,7 @@ class DetectionService:
             weightAvailable=weight_available,
             weightCalibrated=estimator.calibrated,
             weightUnavailableReason=estimator.reason or None,
+            weightRefusedCount=refused,
             weightEstimateNote=None if estimator.calibrated else ESTIMATE_NOTE,
             greenCount=sum(1 for grade in grades if grade == "青果"),
             turningCount=sum(1 for grade in grades if grade == "转色果"),

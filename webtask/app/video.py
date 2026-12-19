@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+import statistics
 import time
 from contextlib import nullcontext
 from datetime import datetime
@@ -112,9 +113,6 @@ class VideoProcessor:
             raise ApiError(400, "视频中没有可读取的帧")
 
         processed = len(frames)
-        # One pixel scale for the whole clip: a per-frame median on a few fruits
-        # swings with the frame, and the clip's fruit counts share a scale.
-        self._attach_clip_weights(frames)
         fruit_counts = [item.ripeCount + item.unripeCount for item in frames]
         harvest_frames = sum(1 for item in frames if item.ripeCount > 0)
         tracking_summary = self._tracking_summary(frames) if tracking else None
@@ -206,28 +204,6 @@ class VideoProcessor:
             frame_index += 1
         return frames
 
-    def _attach_clip_weights(self, frames: list[VideoFrameResult]) -> None:
-        """按整段视频统一像素尺度重算估重。
-
-        单帧里成熟果常常不足 3 个，逐帧取中位数既不稳又会让同一段视频里相邻
-        帧的果重尺度跳变。这里把所有帧的成熟果框放在一起取一个中位数，重跑
-        估重覆盖掉逐帧的结果。
-        """
-        all_targets = [target for item in frames for target in item.targets or []]
-        if not all_targets:
-            return
-        reference, few_fruits = Detector.reference_width_px(all_targets)
-        if reference is None:
-            return
-        scale_label = "median_fruit_width_few" if few_fruits else "median_fruit_width"
-        for item in frames:
-            if item.targets:
-                self.detector.attach_weights(
-                    item.targets,
-                    reference_width_px=reference,
-                    scale_label=scale_label,
-                )
-
     def _grade_summary(
         self,
         frames: list[VideoFrameResult],
@@ -300,9 +276,14 @@ class VideoProcessor:
     ) -> dict:
         """按 trackId 汇总果实并预测短期产量。
 
-        同一果实会在多帧出现，所以按 trackId 去重，取其观测到的**最高**成熟度
-        作为当前状态（转色是单调过程，后续帧更接近当前实况）。重量取同一帧的
-        估重与区间，保证总重的假设带与单果估重口径一致。
+        同一果实会在多帧出现，所以按 trackId 去重：
+
+        - 成熟度取其观测到的**最高**值（转色是单调过程，后续帧更接近当前实况）；
+        - 果重取各次观测估重的**中位数**。检测框逐帧抖动，单次观测的果重不稳；
+          中位数既压掉抖动，也不会被某几帧的异常框带偏。
+
+        像素尺度沿用逐帧结果（见 `Detector.attach_weights`）：手持相机在移动，
+        整段视频共用一个尺度会算出几百克一颗的果重。
         """
         by_track: dict[int, dict] = {}
         for item in frames:
@@ -316,19 +297,39 @@ class VideoProcessor:
                 if key is None:
                     # 无 trackId 时无法跨帧去重，逐一计入会让计数虚高
                     continue
-                current = by_track.get(key)
-                if current is None or score > current["ripeness"]:
-                    by_track[key] = {
-                        "ripeness": score,
-                        "trackId": key,
-                        "weightG": target.estimatedWeightG,
-                        "weightLowerG": target.weightLowerG,
-                        "weightUpperG": target.weightUpperG,
-                    }
+                entry = by_track.setdefault(
+                    key, {"ripeness": score, "trackId": key, "weights": []}
+                )
+                if score > entry["ripeness"]:
+                    entry["ripeness"] = score
+                if target.estimatedWeightG is not None:
+                    entry["weights"].append(
+                        (
+                            target.estimatedWeightG,
+                            target.weightLowerG,
+                            target.weightUpperG,
+                        )
+                    )
 
-        prediction = self.yield_predictor.predict(
-            list(by_track.values()), mean_temp_c=mean_temp_c
-        )
+        fruits = []
+        for entry in by_track.values():
+            observations = entry["weights"]
+            fruit = {"ripeness": entry["ripeness"], "trackId": entry["trackId"]}
+            if observations:
+                # 区间随重量一起取中位数，保持"点估计 + 假设带"口径一致
+                fruit["weightG"] = statistics.median(item[0] for item in observations)
+                fruit["weightLowerG"] = statistics.median(
+                    item[1] if item[1] is not None else item[0] for item in observations
+                )
+                fruit["weightUpperG"] = statistics.median(
+                    item[2] if item[2] is not None else item[0] for item in observations
+                )
+            else:
+                # 该果实所有观测都拒估或没有像素尺度：不给重量，也不计入总重
+                fruit["weightG"] = None
+            fruits.append(fruit)
+
+        prediction = self.yield_predictor.predict(fruits, mean_temp_c=mean_temp_c)
         payload = prediction.to_dict()
-        payload["trackedFruits"] = len(by_track)
+        payload["trackedFruits"] = len(fruits)
         return payload
