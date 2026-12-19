@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -12,7 +13,17 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .callback import CallbackClient
 from .config import load_api_configs, load_settings
+from .dashboard import build_dashboard
 from .detector import Detector
+from .empirical import (
+    FRUIT_DENSITY_G_CM3,
+    PROGRESS_BAND,
+    PROGRESS_OFFSET,
+    PROGRESS_SCALE,
+    REFERENCE_FRUIT_WIDTH_MM,
+    THICKNESS_WIDTH_RATIO,
+    sources,
+)
 from .errors import ApiError
 from .forecast import ForecastEngine, ForecastError, model_types
 from .schemas import (
@@ -122,6 +133,19 @@ def _service(request: Request) -> DetectionService:
     return request.app.state.service
 
 
+def empirical_coefficients() -> dict:
+    """经验系数取值与出处，供 `/healthz` 返回。"""
+    return {
+        "fruitDensityGCm3": FRUIT_DENSITY_G_CM3,
+        "thicknessWidthRatio": round(THICKNESS_WIDTH_RATIO, 4),
+        "referenceFruitWidthMm": REFERENCE_FRUIT_WIDTH_MM,
+        "progressOffset": PROGRESS_OFFSET,
+        "progressScale": round(PROGRESS_SCALE, 4),
+        "progressBand": PROGRESS_BAND,
+        "sources": sources(),
+    }
+
+
 def _forecast_engine(request: Request) -> ForecastEngine:
     return request.app.state.forecast
 
@@ -140,10 +164,40 @@ async def healthz(request: Request) -> dict:
         "status": "ok" if service else "starting",
         "modelVersion": settings.model_version,
         "device": service.detector.device if service else None,
+        "estimationMode": settings.estimation_mode,
         "weight": weight_info,
         "yieldForecast": forecast_info,
         "mlForecast": ml_forecast_info,
+        # 经验系数与出处：未标定时出数全靠这些系数，评审与下游都要能查到来源
+        "empiricalCoefficients": empirical_coefficients(),
     }
+
+
+@app.get("/api/v1/dashboard", dependencies=[Depends(require_auth)])
+async def dashboard(raw_request: Request) -> ApiResponse:
+    """首页看板：把内存中的识别结果汇总成今日可采收、成熟度构成与短期预测。
+
+    只读已存储的结果，不重新推理；口径见 `webtask/app/dashboard.py`。
+    """
+    service = _service(raw_request)
+    estimator = service.detector.weight_estimator
+    predictor = service.video_processor.yield_predictor
+    estimation = {
+        "mode": settings.estimation_mode,
+        "weightCalibrated": estimator.calibrated,
+        "weightNote": None if estimator.calibrated else estimator.info()["note"],
+        "yieldCalibrated": predictor.calibrated,
+        "yieldNote": None if predictor.calibrated else predictor.info()["note"],
+    }
+    now = datetime.now().astimezone()
+    payload = build_dashboard(
+        await store.list_results(),
+        today=now.date(),
+        generated_at=now,
+        estimation=estimation,
+        horizon_days=predictor.horizon_days,
+    )
+    return ApiResponse(code=200, msg="操作成功", data=payload)
 
 
 @app.post(

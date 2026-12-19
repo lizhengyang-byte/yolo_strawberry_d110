@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+import statistics
 import time
 from contextlib import nullcontext
 from datetime import datetime
@@ -16,6 +17,7 @@ from .detector import Detector
 from .errors import ApiError, UnsupportedModelVersion
 from .schemas import (
     VideoFrameResult,
+    VideoGradeSummary,
     VideoInfo,
     VideoResult,
     VideoSummary,
@@ -37,7 +39,9 @@ class VideoProcessor:
         self.settings = settings
         self.api_configs = api_configs
         self.detector = detector
-        self.yield_predictor = YieldPredictor(settings.phenology_path)
+        self.yield_predictor = YieldPredictor(
+            settings.phenology_path, estimation_mode=settings.estimation_mode
+        )
 
     def process(
         self,
@@ -126,6 +130,7 @@ class VideoProcessor:
             harvestFrames=harvest_frames,
             harvestRatio=round(harvest_frames / processed, 4),
             tracking=tracking_summary,
+            grades=self._grade_summary(frames, tracking_summary),
             yieldForecast=yield_forecast,
         )
 
@@ -199,6 +204,45 @@ class VideoProcessor:
             frame_index += 1
         return frames
 
+    def _grade_summary(
+        self,
+        frames: list[VideoFrameResult],
+        tracking: VideoTrackingSummary | None,
+    ) -> VideoGradeSummary:
+        """赛题口径三档统计（青果/转色果/成熟果），按颜色分数切档。
+
+        `unique*` 只在跟踪模式下有值：按 trackId 去重，取该果实观测到的最高
+        成熟度所在的那一档。未跟踪时跨帧无法去重，`unique*` 留 0。
+        """
+        detections = {"青果": 0, "转色果": 0, "成熟果": 0}
+        best_by_track: dict[int, tuple[float, str]] = {}
+
+        for item in frames:
+            for target in item.targets or []:
+                grade = target.ripenessGrade
+                score = target.ripenessScore
+                if target.targetCode not in {"RP", "UR"} or grade is None or score is None:
+                    continue
+                detections[grade] = detections.get(grade, 0) + 1
+                if tracking is None or target.trackId is None:
+                    continue
+                current = best_by_track.get(target.trackId)
+                if current is None or score > current[0]:
+                    best_by_track[target.trackId] = (score, grade)
+
+        unique = {"青果": 0, "转色果": 0, "成熟果": 0}
+        for _, grade in best_by_track.values():
+            unique[grade] += 1
+
+        return VideoGradeSummary(
+            greenDetections=detections["青果"],
+            turningDetections=detections["转色果"],
+            ripeDetections=detections["成熟果"],
+            uniqueGreen=unique["青果"],
+            uniqueTurning=unique["转色果"],
+            uniqueRipe=unique["成熟果"],
+        )
+
     def _tracking_summary(self, frames: list[VideoFrameResult]) -> VideoTrackingSummary:
         by_code: dict[str, set[int]] = {}
         untracked = 0
@@ -232,8 +276,14 @@ class VideoProcessor:
     ) -> dict:
         """按 trackId 汇总果实并预测短期产量。
 
-        同一果实会在多帧出现，所以按 trackId 去重，取其观测到的**最高**成熟度
-        作为当前状态（转色是单调过程，后续帧更接近当前实况）。
+        同一果实会在多帧出现，所以按 trackId 去重：
+
+        - 成熟度取其观测到的**最高**值（转色是单调过程，后续帧更接近当前实况）；
+        - 果重取各次观测估重的**中位数**。检测框逐帧抖动，单次观测的果重不稳；
+          中位数既压掉抖动，也不会被某几帧的异常框带偏。
+
+        像素尺度沿用逐帧结果（见 `Detector.attach_weights`）：手持相机在移动，
+        整段视频共用一个尺度会算出几百克一颗的果重。
         """
         by_track: dict[int, dict] = {}
         for item in frames:
@@ -247,17 +297,39 @@ class VideoProcessor:
                 if key is None:
                     # 无 trackId 时无法跨帧去重，逐一计入会让计数虚高
                     continue
-                current = by_track.get(key)
-                if current is None or score > current["ripeness"]:
-                    by_track[key] = {
-                        "ripeness": score,
-                        "trackId": key,
-                        "weightG": target.estimatedWeightG,
-                    }
+                entry = by_track.setdefault(
+                    key, {"ripeness": score, "trackId": key, "weights": []}
+                )
+                if score > entry["ripeness"]:
+                    entry["ripeness"] = score
+                if target.estimatedWeightG is not None:
+                    entry["weights"].append(
+                        (
+                            target.estimatedWeightG,
+                            target.weightLowerG,
+                            target.weightUpperG,
+                        )
+                    )
 
-        prediction = self.yield_predictor.predict(
-            list(by_track.values()), mean_temp_c=mean_temp_c
-        )
+        fruits = []
+        for entry in by_track.values():
+            observations = entry["weights"]
+            fruit = {"ripeness": entry["ripeness"], "trackId": entry["trackId"]}
+            if observations:
+                # 区间随重量一起取中位数，保持"点估计 + 假设带"口径一致
+                fruit["weightG"] = statistics.median(item[0] for item in observations)
+                fruit["weightLowerG"] = statistics.median(
+                    item[1] if item[1] is not None else item[0] for item in observations
+                )
+                fruit["weightUpperG"] = statistics.median(
+                    item[2] if item[2] is not None else item[0] for item in observations
+                )
+            else:
+                # 该果实所有观测都拒估或没有像素尺度：不给重量，也不计入总重
+                fruit["weightG"] = None
+            fruits.append(fruit)
+
+        prediction = self.yield_predictor.predict(fruits, mean_temp_c=mean_temp_c)
         payload = prediction.to_dict()
-        payload["trackedFruits"] = len(by_track)
+        payload["trackedFruits"] = len(fruits)
         return payload

@@ -35,6 +35,18 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_mode(name: str, default: str) -> str:
+    value = _env_str(name, default).strip().lower()
+    return value if value in {"auto", "empirical", "off"} else default
+
+
 def _default_model_path() -> str:
     """默认权重：优先用无泄漏划分训练出的 v8s，其次旧 v8n，最后原始预训练。
 
@@ -89,6 +101,12 @@ class Settings:
     phenology_path: str
     forecast_dir: str
     api_configs_file: str
+    estimation_mode: str
+    """`auto` 有标定用标定、否则用文献经验系数；`empirical` 强制经验系数；
+    `off` 恢复"未标定就拒绝出数"。系数与出处见 `webtask/app/empirical.py`。"""
+
+    camera_focal_px: float | None
+    """相机内参 fx（像素）。给定后经验估重按相机尺度换算，不再自标定。"""
 
 
 @dataclass(frozen=True)
@@ -140,6 +158,8 @@ def load_settings() -> Settings:
             "FORECAST_DIR", str(PROJECT_ROOT / "models" / "forecast")
         ),
         api_configs_file=_env_str("API_CONFIGS_FILE", str(WEBTASK_DIR / "configs.json")),
+        estimation_mode=_env_mode("ESTIMATION_MODE", "auto"),
+        camera_focal_px=_env_float("CAMERA_FOCAL_PX", 0.0) or None,
     )
 
 

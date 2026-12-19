@@ -1,10 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import type { UploadFileInfo } from 'naive-ui';
+import {
+  EMPIRICAL_LABEL,
+  ERROR_HINTS,
+  getTargetColor,
+  getTargetLabel,
+  GRADE_COLORS,
+  GRADE_LABELS,
+  GRADE_ORDER,
+  TARGET_ORDER
+} from '@/constants/strawberry';
+import type { GradeKey } from '@/constants/strawberry';
+import { createMockImageResult } from '@/utils/mock';
 import { fetchDetectSingle } from '@/service/api';
 import { useServiceStore } from '@/store/modules/service';
-import { ERROR_HINTS, getTargetColor, getTargetLabel, TARGET_ORDER } from '@/constants/strawberry';
-import { createMockImageResult } from '@/utils/mock';
 
 defineOptions({
   name: 'DetectPage'
@@ -55,9 +65,65 @@ const countsByCode = computed(() => {
 
 const summaryTiles = computed(() => [
   { key: 'RP', label: '成熟果', value: countsByCode.value.RP, color: getTargetColor('RP'), icon: 'mdi:fruit-cherries' },
-  { key: 'UR', label: '未成熟果', value: countsByCode.value.UR, color: getTargetColor('UR'), icon: 'mdi:sprout-outline' },
+  {
+    key: 'UR',
+    label: '未成熟果',
+    value: countsByCode.value.UR,
+    color: getTargetColor('UR'),
+    icon: 'mdi:sprout-outline'
+  },
   { key: 'PD', label: '果梗', value: countsByCode.value.PD, color: getTargetColor('PD'), icon: 'mdi:leaf' }
 ]);
+
+/** competition three-tier counts; absent on demo data, which has no colour score */
+const gradeCounts = computed(() => {
+  const current = result.value;
+
+  if (!current || current.greenCount == null || current.turningCount == null || current.ripeGradeCount == null) {
+    return null;
+  }
+
+  return { green: current.greenCount, turning: current.turningCount, ripe: current.ripeGradeCount };
+});
+
+const gradeTotal = computed(() => {
+  const counts = gradeCounts.value;
+
+  return counts ? counts.green + counts.turning + counts.ripe : 0;
+});
+
+/** true when the weights are literature-based estimates rather than measurements */
+const isEmpirical = computed(() => result.value?.weightCalibrated === false);
+
+const yieldText = computed(() => {
+  const value = result.value?.estimatedYieldG;
+
+  return value == null ? '—' : `${value.toFixed(1)} g`;
+});
+
+const yieldBandText = computed(() => {
+  const lower = result.value?.estimatedYieldLowerG;
+  const upper = result.value?.estimatedYieldUpperG;
+
+  if (lower == null || upper == null) return '';
+
+  return `假设带 ${lower.toFixed(1)}–${upper.toFixed(1)} g`;
+});
+
+function targetWeightText(target: Api.Strawberry.Target) {
+  if (target.estimatedWeightG == null) return target.weightEstimateNote ? '拒估' : '—';
+  const band =
+    target.weightLowerG != null && target.weightUpperG != null
+      ? `（${target.weightLowerG.toFixed(1)}–${target.weightUpperG.toFixed(1)} g）`
+      : '';
+  return `${target.estimatedWeightG.toFixed(1)} g${band}`;
+}
+
+function gradeKeyOf(grade: Api.Strawberry.RipenessGrade): GradeKey {
+  if (grade === '成熟果') return 'ripe';
+  if (grade === '转色果') return 'turning';
+  return 'green';
+}
 
 const harvestMeta = computed(() => {
   const status = result.value?.harvestStatus;
@@ -142,12 +208,20 @@ watch(
     activeIndex.value = null;
   }
 );
+
+// the header status tag reads this store; probe once on entry so it does not
+// stay on "检测中" while the service is in fact reachable
+onMounted(() => {
+  serviceStore.check();
+});
 </script>
 
 <template>
   <NSpace vertical :size="16">
     <NAlert v-if="serviceStore.isDemo" type="warning" :bordered="false" class="rd-8px">
-      算法服务当前不可达（{{ serviceStore.lastError }}）。识别结果将以<strong>演示数据</strong>展示，启动服务后自动恢复真实推理。
+      算法服务当前不可达（{{ serviceStore.lastError }}）。识别结果将以
+      <strong>演示数据</strong>
+      展示，启动服务后自动恢复真实推理。
     </NAlert>
 
     <NGrid :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
@@ -172,13 +246,7 @@ watch(
 
             <div class="mt-8px flex flex-wrap items-center gap-8px">
               <span class="text-12px opacity-60">示例：</span>
-              <NButton
-                v-for="item in samples"
-                :key="item.path"
-                size="tiny"
-                secondary
-                @click="useSample(item.path)"
-              >
+              <NButton v-for="item in samples" :key="item.path" size="tiny" secondary @click="useSample(item.path)">
                 {{ item.label }}
               </NButton>
             </div>
@@ -197,7 +265,11 @@ watch(
             </NGrid>
 
             <NFormItem label="模型版本（留空使用当前加载版本）" class="mt-12px">
-              <NInput v-model:value="form.modelVersion" :placeholder="serviceStore.modelVersion || 'yolov8n-v1.0.0'" clearable />
+              <NInput
+                v-model:value="form.modelVersion"
+                :placeholder="serviceStore.modelVersion || 'yolov8s-v2.0.0'"
+                clearable
+              />
             </NFormItem>
 
             <NButton
@@ -274,18 +346,65 @@ watch(
             <div>
               <div class="mb-8px flex-y-center justify-between">
                 <span class="text-13px font-medium">成熟度分布</span>
-                <span class="text-12px opacity-60">果实 {{ result.fruitCount }} 个 · 目标 {{ result.targetCount }} 个</span>
+                <span class="text-12px opacity-60">
+                  果实 {{ result.fruitCount }} 个 · 目标 {{ result.targetCount }} 个
+                </span>
               </div>
-              <RipenessBar :ripe="result.ripeCount" :unripe="result.unripeCount" :stem="result.stemCount" :height="12" />
+              <RipenessBar
+                :ripe="result.ripeCount"
+                :unripe="result.unripeCount"
+                :stem="result.stemCount"
+                :height="12"
+              />
               <div class="mt-10px flex flex-wrap gap-16px">
-                <TargetLegend
-                  v-for="code in TARGET_ORDER"
-                  :key="code"
-                  :code="code"
-                  :count="countsByCode[code]"
-                />
+                <TargetLegend v-for="code in TARGET_ORDER" :key="code" :code="code" :count="countsByCode[code]" />
               </div>
             </div>
+
+            <div v-if="gradeCounts">
+              <div class="mb-8px flex-y-center justify-between">
+                <span class="text-13px font-medium">赛题三档（按颜色成熟度分数切档）</span>
+                <span class="text-12px opacity-60">与上面的检测类别是两套口径</span>
+              </div>
+              <div class="flex flex-wrap gap-20px">
+                <div v-for="key in GRADE_ORDER" :key="key" class="flex-y-center gap-6px">
+                  <span
+                    class="inline-block h-10px w-10px rd-full"
+                    :style="{ backgroundColor: GRADE_COLORS[key] }"
+                  ></span>
+                  <span class="text-13px opacity-80">{{ GRADE_LABELS[key] }}</span>
+                  <span class="text-14px font-semibold tabular-nums" :style="{ color: GRADE_COLORS[key] }">
+                    {{ gradeCounts[key] }}
+                  </span>
+                  <span v-if="gradeTotal" class="text-12px opacity-50">
+                    {{ Math.round((gradeCounts[key] / gradeTotal) * 100) }}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="result.weightAvailable">
+              <div class="mb-8px flex-y-center gap-8px">
+                <span class="text-13px font-medium">可采收量估算（成熟果估重之和）</span>
+                <NTag v-if="isEmpirical" size="small" type="warning" :bordered="false">{{ EMPIRICAL_LABEL }}</NTag>
+                <NTag v-else size="small" type="success" :bordered="false">已标定</NTag>
+              </div>
+              <div class="flex items-baseline gap-10px">
+                <span class="text-24px font-bold tabular-nums" :style="{ color: getTargetColor('RP') }">
+                  {{ yieldText }}
+                </span>
+                <span class="text-12px opacity-60">{{ yieldBandText }}</span>
+              </div>
+              <div v-if="isEmpirical" class="mt-4px text-12px opacity-70">
+                {{ result.weightEstimateNote }}
+              </div>
+              <div v-if="result.weightRefusedCount" class="mt-4px text-12px text-[#e6a23c]">
+                {{ result.weightRefusedCount }} 个果实因估重超出文献实测上限（33.0 g）被拒估，未计入合计。
+              </div>
+            </div>
+            <NAlert v-else-if="result.weightUnavailableReason" type="info" :bordered="false" class="rd-8px">
+              估重未出数：{{ result.weightUnavailableReason }}
+            </NAlert>
 
             <div v-if="result.targets.length" class="max-h-300px overflow-auto">
               <div class="mb-8px text-13px font-medium">目标明细</div>
@@ -298,13 +417,35 @@ watch(
                 @mouseleave="activeIndex = null"
               >
                 <div class="flex-y-center gap-8px">
-                  <span class="inline-block h-8px w-8px rd-full" :style="{ backgroundColor: getTargetColor(target.targetCode) }"></span>
+                  <span
+                    class="inline-block h-8px w-8px rd-full"
+                    :style="{ backgroundColor: getTargetColor(target.targetCode) }"
+                  ></span>
                   <span>{{ getTargetLabel(target.targetCode) }}</span>
+                  <NTag
+                    v-if="target.ripenessGrade"
+                    size="tiny"
+                    :bordered="false"
+                    :color="{ color: `${GRADE_COLORS[gradeKeyOf(target.ripenessGrade)]}1f` }"
+                  >
+                    {{ target.ripenessGrade }}
+                  </NTag>
                   <span class="text-12px opacity-50">
                     {{ target.bbox.x }}, {{ target.bbox.y }} · {{ target.bbox.width }}×{{ target.bbox.height }}
                   </span>
                 </div>
-                <span class="tabular-nums opacity-80">{{ (target.confidence * 100).toFixed(1) }}%</span>
+                <div class="flex-y-center gap-10px">
+                  <span
+                    v-if="target.targetCode !== 'PD'"
+                    class="tabular-nums text-12px"
+                    :class="target.estimatedWeightG == null ? 'opacity-40' : 'opacity-80'"
+                    :title="target.weightEstimateNote || ''"
+                  >
+                    {{ targetWeightText(target) }}
+                    <NTag v-if="target.occluded" size="tiny" type="warning" :bordered="false">遮挡</NTag>
+                  </span>
+                  <span class="tabular-nums opacity-80">{{ (target.confidence * 100).toFixed(1) }}%</span>
+                </div>
               </div>
             </div>
           </NSpace>

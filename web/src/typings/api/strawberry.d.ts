@@ -24,14 +24,19 @@ declare namespace Api {
     /** ripeness stage label from the colour model; '不涉及' for peduncles */
     type RipenessStage = '成熟' | '近熟' | '转色' | '未熟' | '不涉及';
 
+    /** competition three-tier grade cut from ripenessScore; absent for peduncles */
+    type RipenessGrade = '青果' | '转色果' | '成熟果';
+
     interface Target {
       targetCode: TargetCode;
       confidence: number;
       bbox: BBox;
       className?: string | null;
       targetName?: string | null;
-      /** stage label; continuous score lives in ripenessScore */
+      /** four-tier stage label; continuous score lives in ripenessScore */
       ripeness?: RipenessStage | null;
+      /** competition three-tier grade (青果 / 转色果 / 成熟果) */
+      ripenessGrade?: RipenessGrade | null;
       /** continuous ripeness 0-1, i.e. calibrated P(ripe) */
       ripenessScore?: number | null;
       redRatio?: number | null;
@@ -39,14 +44,26 @@ declare namespace Api {
       whiteRatio?: number | null;
       pixelArea?: number | null;
       /**
-       * Whether weight estimation is calibrated. When false every weight
-       * field below is absent — the service never falls back to a default.
+       * Whether a weight was produced for this fruit. When false every weight
+       * number below is absent; `weightEstimateNote` then explains why.
        */
       weightAvailable?: boolean | null;
+      /** true only when the weight comes from a real calibration */
+      weightCalibrated?: boolean | null;
+      /**
+       * Chinese note shown next to the number: the "经验估算·未标定" statement
+       * for empirical estimates, or the refusal reason when no number is given.
+       */
+      weightEstimateNote?: string | null;
       estimatedWeightG?: number | null;
       weightLowerG?: number | null;
       weightUpperG?: number | null;
       areaCm2?: number | null;
+      /** `camera` or `median_fruit_width[_few]` (self-calibrated pixel scale) */
+      weightScaleSource?: string | null;
+      /** box is too elongated: the fruit is most likely partly occluded */
+      occluded?: boolean | null;
+      /** calibration model R2; absent for empirical estimates */
       weightConfidence?: number | null;
       trackId?: number | null;
     }
@@ -67,8 +84,20 @@ declare namespace Api {
       unripeCount?: number | null;
       stemCount?: number | null;
       estimatedYieldG?: number | null;
+      estimatedYieldLowerG?: number | null;
+      estimatedYieldUpperG?: number | null;
       weightAvailable?: boolean | null;
+      /** false means the weights are empirical estimates, not measurements */
+      weightCalibrated?: boolean | null;
       weightUnavailableReason?: string | null;
+      /** fruits whose weight was refused (above the literature maximum) */
+      weightRefusedCount?: number | null;
+      /** "经验估算·未标定" statement; must be shown next to weight numbers */
+      weightEstimateNote?: string | null;
+      /** competition three-tier counts, cut from ripenessScore */
+      greenCount?: number | null;
+      turningCount?: number | null;
+      ripeGradeCount?: number | null;
       errorCode?: string | null;
       errorMsg?: string | null;
       targets: Target[];
@@ -139,17 +168,28 @@ declare namespace Api {
       ripeness: number;
       progress: number;
       remainingGdd: number;
+      /** null when no temperature was given (GDD cannot be converted to days) */
       daysToRipe?: number | null;
+      /** assumption band for daysToRipe (empirical mode only) */
+      daysToRipeLower?: number | null;
+      daysToRipeUpper?: number | null;
       readyWithinHorizon: boolean;
+      /** per-fruit weight; null when it could not be estimated */
+      weightG?: number | null;
+      weightLowerG?: number | null;
+      weightUpperG?: number | null;
     }
 
     /**
      * Short-term yield forecast from the phenology/GDD model.
-     * When `calibrated` is false, every day/yield field is empty and `reason`
-     * says what is missing; the service never invents numbers.
+     *
+     * `calibrated` false means every number is an empirical estimate built on
+     * published coefficients: `note` says so and must be shown next to the
+     * numbers. `reason` explains why days or a total are missing.
      */
     interface YieldForecast {
       calibrated: boolean;
+      note?: string | null;
       reason?: string;
       horizonDays: number;
       meanTempC?: number | null;
@@ -159,7 +199,23 @@ declare namespace Api {
       ripeNow: number;
       readyWithinHorizon: number;
       projectedYieldG?: number | null;
+      projectedYieldLowerG?: number | null;
+      projectedYieldUpperG?: number | null;
+      /** harvestable fruits without a weight estimate */
+      excludedFruits: number;
+      /** true when the total covers only the weighed fruits */
+      yieldIsPartial: boolean;
       fruits: FruitProjection[];
+    }
+
+    /** competition three-tier statistics for a clip */
+    interface VideoGradeSummary {
+      greenDetections: number;
+      turningDetections: number;
+      ripeDetections: number;
+      uniqueGreen: number;
+      uniqueTurning: number;
+      uniqueRipe: number;
     }
 
     interface VideoSummary {
@@ -174,6 +230,7 @@ declare namespace Api {
       harvestFrames: number;
       harvestRatio: number;
       tracking?: VideoTrackingSummary | null;
+      grades?: VideoGradeSummary | null;
       yieldForecast?: YieldForecast | null;
     }
 
@@ -202,8 +259,13 @@ declare namespace Api {
     }
 
     interface WeightCalibrationInfo {
+      /** can produce numbers (calibrated or empirical) */
       available: boolean;
+      /** true only for a real calibration; false means empirical estimate */
+      calibrated: boolean;
+      estimationMode: EstimationMode;
       reason: string;
+      note?: string | null;
       model?: Record<string, unknown> | null;
       camera: {
         focal_px: number | null;
@@ -214,22 +276,124 @@ declare namespace Api {
 
     interface YieldForecastInfo {
       available: boolean;
+      calibrated: boolean;
+      estimationMode: EstimationMode;
       reason: string;
+      note?: string | null;
       calibration?: Record<string, unknown> | null;
       literature?: {
         t_base_c: number;
         gdd_total_range: number[];
+        progress_band?: number;
         sources: string[];
       };
     }
+
+    interface EmpiricalSource {
+      coefficient: string;
+      source: string;
+      url: string;
+    }
+
+    interface EmpiricalCoefficients {
+      fruitDensityGCm3: number;
+      thicknessWidthRatio: number;
+      referenceFruitWidthMm: number;
+      progressOffset: number;
+      progressScale: number;
+      progressBand: number;
+      sources: EmpiricalSource[];
+    }
+
+    /** `auto` | `empirical` | `off`, from the service's ESTIMATION_MODE */
+    type EstimationMode = 'auto' | 'empirical' | 'off';
 
     interface Health {
       status: string;
       modelVersion: string;
       device: string | null;
+      estimationMode: EstimationMode;
       weight?: WeightCalibrationInfo | null;
       yieldForecast?: YieldForecastInfo | null;
       mlForecast?: MLForecastInfo | null;
+      empiricalCoefficients?: EmpiricalCoefficients | null;
+    }
+
+    // ------------------------------------------------------------------
+    // Dashboard (GET /api/v1/dashboard) — aggregates stored results only
+    // ------------------------------------------------------------------
+
+    interface GradeCounts {
+      green: number;
+      turning: number;
+      ripe: number;
+    }
+
+    interface DashboardEstimation {
+      mode: EstimationMode;
+      weightCalibrated: boolean;
+      weightNote?: string | null;
+      yieldCalibrated: boolean;
+      yieldNote?: string | null;
+    }
+
+    interface DashboardHarvestToday {
+      imagesG?: number | null;
+      imagesLowerG?: number | null;
+      imagesUpperG?: number | null;
+      imagesWithYield: number;
+      imagesUnweighed: number;
+      videosG?: number | null;
+      videosLowerG?: number | null;
+      videosUpperG?: number | null;
+      videosRipeNow: number;
+      videosUnweighedFruits: number;
+      totalG?: number | null;
+      lowerG?: number | null;
+      upperG?: number | null;
+    }
+
+    interface DashboardDay {
+      /** 0 is today, k is the k-th day from today */
+      day: number;
+      date: string;
+      fruits: number;
+      unweighedFruits: number;
+      yieldG: number;
+      lowerG: number;
+      upperG: number;
+    }
+
+    interface DashboardForecast {
+      available: boolean;
+      calibrated: boolean;
+      note?: string | null;
+      reason: string;
+      horizonDays: number;
+      meanTempC?: number | null;
+      temperatures: number[];
+      clips: number;
+      trackedFruits: number;
+      ripeNow: number;
+      readyWithinHorizon: number;
+      unweighedFruits: number;
+      days: DashboardDay[];
+      totalG?: number | null;
+      lowerG?: number | null;
+      upperG?: number | null;
+    }
+
+    interface Dashboard {
+      generatedAt: string;
+      date: string;
+      scope: string;
+      caveats: string[];
+      estimation: DashboardEstimation;
+      images: { total: number; success: number; failed: number; today: number };
+      videos: { total: number; success: number; failed: number; today: number };
+      harvestToday: DashboardHarvestToday;
+      grades: { images: GradeCounts; videos: GradeCounts; total: GradeCounts };
+      forecast: DashboardForecast;
     }
 
     interface CallbackRecord {

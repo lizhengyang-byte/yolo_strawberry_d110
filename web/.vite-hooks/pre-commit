@@ -1,1 +1,17 @@
+# Git runs hooks from the repository root, but this repository keeps the Vite
+# project (vite.config.ts, node_modules/.bin) in web/. Three consequences:
+#
+# 1. `vp staged` reads the `staged` config from vite.config.ts in the current
+#    directory, so from the root it fails with "No staged config found".
+# 2. The dispatcher puts a *relative* `web/node_modules/.bin` first on PATH; it
+#    no longer resolves after the cd, so an absolute path is prepended.
+# 3. Git exports GIT_DIR to hooks. With it set, git run from web/ treats web/
+#    as the work tree and staged files outside web/ become invisible.
+root="$(git rev-parse --show-toplevel)" || exit 1
+web="$(cd "$root/web" && pwd)" || exit 1
+cd "$web" || exit 1
+PATH="$web/node_modules/.bin:$PATH"
+export PATH
+unset GIT_DIR GIT_WORK_TREE
+
 vp staged

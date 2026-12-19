@@ -1,1 +1,12 @@
+# Git runs hooks from the repository root, while the `sa` binary lives in
+# web/node_modules/.bin (the dispatcher only puts a relative path to it on
+# PATH, which no longer resolves after the cd). GIT_DIR is unset for the same
+# reason as in pre-commit: the verifier asks git for the top level.
+root="$(git rev-parse --show-toplevel)" || exit 1
+web="$(cd "$root/web" && pwd)" || exit 1
+cd "$web" || exit 1
+PATH="$web/node_modules/.bin:$PATH"
+export PATH
+unset GIT_DIR GIT_WORK_TREE
+
 pnpm sa git-commit-verify

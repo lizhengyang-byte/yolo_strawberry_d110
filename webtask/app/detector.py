@@ -13,8 +13,14 @@ import numpy as np
 from ultralytics import YOLO
 
 from .config import InferenceConfig, Settings
+from .empirical import (
+    ESTIMATE_REFUSED_NOTE,
+    MAX_FRUIT_ASPECT_RATIO,
+    MIN_REFERENCE_FRUITS,
+    REFERENCE_CLASS,
+)
 from .errors import ImageDecodeError, ImageNotFoundError, InferenceError
-from .ripeness import estimate_ripeness
+from .ripeness import estimate_ripeness, grade_of
 from .schemas import BBox, Target
 from .weight import WeightEstimator, area_from_bbox
 
@@ -88,7 +94,12 @@ class Detector:
         self.video_track_lock = threading.Lock()
         self.model = YOLO(settings.model_path)
         self.track_model: YOLO | None = None
-        self.weight_estimator = WeightEstimator(settings.weight_model_path)
+        self.weight_estimator = WeightEstimator(
+            settings.weight_model_path,
+            estimation_mode=settings.estimation_mode,
+            camera_focal_px=settings.camera_focal_px,
+            camera_distance_m=settings.camera_distance_m,
+        )
         if not self.weight_estimator.available:
             logger.info("估重不可用: %s", self.weight_estimator.reason)
         self._warmup()
@@ -193,11 +204,20 @@ class Detector:
         )
 
     def _enrich_targets(self, targets: list[Target], image: np.ndarray) -> None:
-        """Attach ripeness and weight estimates to fruit targets, in place.
+        """Attach ripeness and weight to fruit targets, in place (single image).
 
-        Peduncles have no ripeness or weight. Weight is only filled when a
-        calibration model and camera parameters are both present; otherwise
-        `weightAvailable` is set to False and no number is invented.
+        Weight needs no pixels, so it is split out into `attach_weights`: every
+        frame of a video goes through here with its own pixels, so the pixel
+        scale is recomputed per frame (a moving camera changes it).
+        """
+        self.attach_ripeness(targets, image)
+        self.attach_weights(targets)
+
+    def attach_ripeness(self, targets: list[Target], image: np.ndarray) -> None:
+        """Attach colour-based ripeness to fruit targets, in place.
+
+        Peduncles have no ripeness. Re-running on the same targets is
+        idempotent.
         """
         for target in targets:
             if target.targetCode not in {"RP", "UR"}:
@@ -205,32 +225,128 @@ class Detector:
 
             bbox = (target.bbox.x, target.bbox.y, target.bbox.width, target.bbox.height)
             ripeness = estimate_ripeness(image, bbox)
-            if ripeness is not None:
-                target.ripeness = ripeness.stage
-                target.ripenessScore = round(ripeness.ripeness, 3)
-                target.redRatio = round(ripeness.red_ratio, 3)
-                target.greenRatio = round(ripeness.green_ratio, 3)
-                target.whiteRatio = round(ripeness.white_ratio, 3)
+            if ripeness is None:
+                continue
+            target.ripeness = ripeness.stage
+            target.ripenessGrade = ripeness.grade
+            target.ripenessScore = round(ripeness.ripeness, 3)
+            target.redRatio = round(ripeness.red_ratio, 3)
+            target.greenRatio = round(ripeness.green_ratio, 3)
+            target.whiteRatio = round(ripeness.white_ratio, 3)
 
-            target.weightAvailable = self.weight_estimator.available
-            if not self.weight_estimator.available:
+    def attach_weights(
+        self,
+        targets: list[Target],
+        reference_width_px: float | None = None,
+        scale_label: str = "median_fruit_width",
+    ) -> None:
+        """Attach weight estimates to fruit targets, in place.
+
+        Weight comes from the calibration model when one is loaded; otherwise
+        from the literature-based empirical coefficients
+        (`webtask/app/empirical.py`) unless `ESTIMATION_MODE=off`. Every
+        empirical number carries `weightCalibrated=False` and a note, so callers
+        can never mistake it for a measurement.
+
+        经验模式下估重超出文献实测上限的果实**拒估**（`weightAvailable=False`，
+        `weightEstimateNote` 写明原因），不给出文献里从未观测到的果重。
+
+        @param reference_width_px 像素尺度的参考框短边（像素）；None 时由本组
+            目标自行取中位数（没有成熟果则不估重，不编造）
+        @param scale_label 参考框来源标记；`_few` 后缀表示中位数由过少的成熟果
+            算出，假设带相应放宽
+        """
+        estimator = self.weight_estimator
+        # A second pass (video) must not leave stale numbers from the first.
+        for target in targets:
+            if target.targetCode not in {"RP", "UR"}:
+                continue
+            target.weightAvailable = estimator.available
+            target.weightCalibrated = estimator.calibrated
+            target.estimatedWeightG = None
+            target.weightLowerG = None
+            target.weightUpperG = None
+            target.areaCm2 = None
+            target.weightConfidence = None
+            target.weightEstimateNote = None
+            target.weightScaleSource = None
+            target.occluded = None
+
+        if not estimator.available:
+            return
+
+        if reference_width_px is None:
+            reference_width_px, few_fruits = self.reference_width_px(targets)
+            if few_fruits:
+                scale_label = "median_fruit_width_few"
+        if not (reference_width_px and reference_width_px > 0):
+            # 没有成熟果就定不了像素尺度，不编造
+            for target in targets:
+                if target.targetCode in {"RP", "UR"}:
+                    target.weightAvailable = False
+            return
+
+        for target in targets:
+            if target.targetCode not in {"RP", "UR"}:
                 continue
 
-            # No segmentation model yet, so the fruit area comes from the
-            # bounding box corrected by an ellipse fill factor.
-            pixel_area = area_from_bbox(target.bbox.width, target.bbox.height)
-            estimate = self.weight_estimator.estimate(
-                pixel_area,
-                ripeness=ripeness.ripeness if ripeness is not None else None,
-                distance_m=self.settings.camera_distance_m,
-            )
+            if estimator.calibrated:
+                # No segmentation model yet, so the fruit area comes from the
+                # bounding box corrected by an ellipse fill factor.
+                pixel_area = area_from_bbox(target.bbox.width, target.bbox.height)
+                estimate = estimator.estimate(
+                    pixel_area,
+                    ripeness=target.ripenessScore,
+                    distance_m=self.settings.camera_distance_m,
+                )
+                refused = False
+            else:
+                estimate = estimator.estimate_empirical(
+                    target.bbox.width,
+                    target.bbox.height,
+                    reference_width_px=reference_width_px,
+                    scale_label=scale_label,
+                    distance_m=self.settings.camera_distance_m,
+                )
+                refused = estimate is None
             if estimate is None:
+                target.weightAvailable = False
+                if refused:
+                    target.weightEstimateNote = ESTIMATE_REFUSED_NOTE
                 continue
             target.estimatedWeightG = estimate["estimatedWeightG"]
             target.weightLowerG = estimate["weightLowerG"]
             target.weightUpperG = estimate["weightUpperG"]
             target.areaCm2 = estimate["areaCm2"]
-            target.weightConfidence = estimate["weightConfidence"]
+            target.weightConfidence = estimate.get("weightConfidence")
+            target.weightEstimateNote = estimate.get("weightEstimateNote")
+            target.weightScaleSource = estimate.get("weightScaleSource")
+            target.occluded = estimate.get("occluded", False)
+
+    @staticmethod
+    def reference_width_px(targets: list[Target]) -> tuple[float | None, bool]:
+        """Median short side of ripe-fruit boxes, for the self-calibrated scale.
+
+        过细长的框（遮挡果）不参与中位数：它们只露出果实的一条，会把尺度带小、
+        让其余果重被系统性高估。没有可用的成熟果框时中位数为 None。
+
+        @returns (中位数像素, 是否由过少的成熟果算出)
+        """
+        sides = sorted(
+            min(target.bbox.width, target.bbox.height)
+            for target in targets
+            if target.targetCode == REFERENCE_CLASS
+            and max(target.bbox.width, target.bbox.height)
+            <= MAX_FRUIT_ASPECT_RATIO * max(1, min(target.bbox.width, target.bbox.height))
+        )
+        if not sides:
+            return None, False
+        middle = len(sides) // 2
+        if len(sides) % 2:
+            median = float(sides[middle])
+        else:
+            median = (sides[middle - 1] + sides[middle]) / 2.0
+        return median, len(sides) < MIN_REFERENCE_FRUITS
 
     def _to_targets(  # type: ignore[no-untyped-def]
         self,

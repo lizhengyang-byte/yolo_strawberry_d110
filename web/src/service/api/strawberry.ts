@@ -42,6 +42,17 @@ export function fetchHealth() {
   return request<Api.Strawberry.Health>({ url: '/healthz', silentError: true });
 }
 
+/**
+ * Home dashboard: today's harvestable weight, ripeness composition and the
+ * short-term forecast, aggregated from the results stored in the service.
+ *
+ * There is no demo fallback: when the service has no results the payload says
+ * so, and the page shows an empty state instead of made-up numbers.
+ */
+export function fetchDashboard() {
+  return request<Api.Strawberry.Dashboard>({ url: '/api/v1/dashboard' });
+}
+
 /** Debug: a single image result stored in memory */
 export function fetchDebugResult(taskId: string) {
   return request<Api.Strawberry.ImageResult>({ url: `/debug/results/${taskId}` });
