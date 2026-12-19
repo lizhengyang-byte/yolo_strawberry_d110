@@ -16,6 +16,7 @@ from .detector import Detector
 from .errors import ApiError, UnsupportedModelVersion
 from .schemas import (
     VideoFrameResult,
+    VideoGradeSummary,
     VideoInfo,
     VideoResult,
     VideoSummary,
@@ -37,7 +38,9 @@ class VideoProcessor:
         self.settings = settings
         self.api_configs = api_configs
         self.detector = detector
-        self.yield_predictor = YieldPredictor(settings.phenology_path)
+        self.yield_predictor = YieldPredictor(
+            settings.phenology_path, estimation_mode=settings.estimation_mode
+        )
 
     def process(
         self,
@@ -109,6 +112,9 @@ class VideoProcessor:
             raise ApiError(400, "视频中没有可读取的帧")
 
         processed = len(frames)
+        # One pixel scale for the whole clip: a per-frame median on a few fruits
+        # swings with the frame, and the clip's fruit counts share a scale.
+        self._attach_clip_weights(frames)
         fruit_counts = [item.ripeCount + item.unripeCount for item in frames]
         harvest_frames = sum(1 for item in frames if item.ripeCount > 0)
         tracking_summary = self._tracking_summary(frames) if tracking else None
@@ -126,6 +132,7 @@ class VideoProcessor:
             harvestFrames=harvest_frames,
             harvestRatio=round(harvest_frames / processed, 4),
             tracking=tracking_summary,
+            grades=self._grade_summary(frames, tracking_summary),
             yieldForecast=yield_forecast,
         )
 
@@ -199,6 +206,67 @@ class VideoProcessor:
             frame_index += 1
         return frames
 
+    def _attach_clip_weights(self, frames: list[VideoFrameResult]) -> None:
+        """按整段视频统一像素尺度重算估重。
+
+        单帧里成熟果常常不足 3 个，逐帧取中位数既不稳又会让同一段视频里相邻
+        帧的果重尺度跳变。这里把所有帧的成熟果框放在一起取一个中位数，重跑
+        估重覆盖掉逐帧的结果。
+        """
+        all_targets = [target for item in frames for target in item.targets or []]
+        if not all_targets:
+            return
+        reference, few_fruits = Detector.reference_width_px(all_targets)
+        if reference is None:
+            return
+        scale_label = "median_fruit_width_few" if few_fruits else "median_fruit_width"
+        for item in frames:
+            if item.targets:
+                self.detector.attach_weights(
+                    item.targets,
+                    reference_width_px=reference,
+                    scale_label=scale_label,
+                )
+
+    def _grade_summary(
+        self,
+        frames: list[VideoFrameResult],
+        tracking: VideoTrackingSummary | None,
+    ) -> VideoGradeSummary:
+        """赛题口径三档统计（青果/转色果/成熟果），按颜色分数切档。
+
+        `unique*` 只在跟踪模式下有值：按 trackId 去重，取该果实观测到的最高
+        成熟度所在的那一档。未跟踪时跨帧无法去重，`unique*` 留 0。
+        """
+        detections = {"青果": 0, "转色果": 0, "成熟果": 0}
+        best_by_track: dict[int, tuple[float, str]] = {}
+
+        for item in frames:
+            for target in item.targets or []:
+                grade = target.ripenessGrade
+                score = target.ripenessScore
+                if target.targetCode not in {"RP", "UR"} or grade is None or score is None:
+                    continue
+                detections[grade] = detections.get(grade, 0) + 1
+                if tracking is None or target.trackId is None:
+                    continue
+                current = best_by_track.get(target.trackId)
+                if current is None or score > current[0]:
+                    best_by_track[target.trackId] = (score, grade)
+
+        unique = {"青果": 0, "转色果": 0, "成熟果": 0}
+        for _, grade in best_by_track.values():
+            unique[grade] += 1
+
+        return VideoGradeSummary(
+            greenDetections=detections["青果"],
+            turningDetections=detections["转色果"],
+            ripeDetections=detections["成熟果"],
+            uniqueGreen=unique["青果"],
+            uniqueTurning=unique["转色果"],
+            uniqueRipe=unique["成熟果"],
+        )
+
     def _tracking_summary(self, frames: list[VideoFrameResult]) -> VideoTrackingSummary:
         by_code: dict[str, set[int]] = {}
         untracked = 0
@@ -233,7 +301,8 @@ class VideoProcessor:
         """按 trackId 汇总果实并预测短期产量。
 
         同一果实会在多帧出现，所以按 trackId 去重，取其观测到的**最高**成熟度
-        作为当前状态（转色是单调过程，后续帧更接近当前实况）。
+        作为当前状态（转色是单调过程，后续帧更接近当前实况）。重量取同一帧的
+        估重与区间，保证总重的假设带与单果估重口径一致。
         """
         by_track: dict[int, dict] = {}
         for item in frames:
@@ -253,6 +322,8 @@ class VideoProcessor:
                         "ripeness": score,
                         "trackId": key,
                         "weightG": target.estimatedWeightG,
+                        "weightLowerG": target.weightLowerG,
+                        "weightUpperG": target.weightUpperG,
                     }
 
         prediction = self.yield_predictor.predict(

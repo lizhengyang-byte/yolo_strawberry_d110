@@ -65,6 +65,21 @@ MIN_RIPENESS = float(1.0 / (1.0 + math.exp(CALIBRATION_B)))
 # 各类别的基础成熟度（仅在颜色特征不可用时用于兜底）
 CLASS_RIPENESS = {"RP": 0.85, "UR": 0.30, "PD": 0.0}
 
+# --- 赛题口径三档（青果 / 转色果 / 成熟果）---
+# 切点只依据**颜色分数**（不改动 YOLO 类别——标注只有 ripe/unripe 两类），
+# 在 train+val（2408 个标注框）上选定、在 test（300 个框）上报告纯度：
+#   score <  0.25            青果    test n=57，其中 GT-unripe 52（纯度 0.912）
+#   0.25 <= score < 0.95     转色果  test n=109，其中 GT-ripe 88（纯度 0.807）
+#   score >= 0.95            成熟果  test n=134，全部 GT-ripe（纯度 1.000）
+# 选 0.25 的理由：red_sat 为 0（框内无红色像素）时 P 收敛到下限 0.23，而
+# train+val 上 <0.25 的框红色占比均值只有 0.002 —— 这是"完全没有红色"的
+# 自然分界。选 0.95 的理由：与既有"成熟"阶段、采收判定和 `yield_forecast`
+# 的 RIPE_NOW_THRESHOLD 一致，避免"预测 0.4 天后可采"却不算已成熟。
+# **转色果一档纯度偏低（0.807）**：颜色分数在这个区间分不开"正在转色的
+# 未成熟果"与"标注为 ripe 但着色不均的果"，界面与文档须如实说明。
+GRADE_GREEN_MAX = 0.25
+GRADE_RIPE_MIN = 0.95
+
 
 @dataclass(frozen=True)
 class RipenessResult:
@@ -100,15 +115,38 @@ class RipenessResult:
             return "转色"
         return "未熟"
 
+    @property
+    def grade(self) -> str:
+        """赛题口径三档（青果 / 转色果 / 成熟果），切点见模块常量。"""
+        return grade_of(self.ripeness) or "青果"
+
     def to_dict(self) -> dict:
         return {
             "ripeness": round(self.ripeness, 3),
             "stage": self.stage,
+            "grade": self.grade,
             "redRatio": round(self.red_ratio, 3),
             "greenRatio": round(self.green_ratio, 3),
             "whiteRatio": round(self.white_ratio, 3),
             "meanSaturation": round(self.mean_saturation, 3),
         }
+
+
+def grade_of(ripeness: float | None) -> str | None:
+    """赛题口径三档：青果 / 转色果 / 成熟果（由连续成熟度切出）。
+
+    与 `RipenessResult.stage` 的四档并存：四档（成熟/近熟/转色/未熟）作为明细
+    保留，三档用于赛题口径的统计与展示。果梗不参与，`None` 原样返回。
+
+    @param ripeness 0-1 的连续成熟度
+    """
+    if ripeness is None:
+        return None
+    if ripeness >= GRADE_RIPE_MIN:
+        return "成熟果"
+    if ripeness >= GRADE_GREEN_MAX:
+        return "转色果"
+    return "青果"
 
 
 def color_features(image: np.ndarray, bbox: tuple[int, int, int, int]) -> dict | None:

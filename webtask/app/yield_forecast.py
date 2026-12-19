@@ -34,11 +34,20 @@
 `DevelopmentCalibration.calibrated` 为 False，模块**拒绝输出天数与产量数字**，
 只返回未成熟果数量等可观测事实。
 
+## 经验估算模式（未标定时出数）
+
+赛题要求系统能报出产量，因此未标定时改用 `empirical.py` 里带文献出处的
+系数出数（Jia 等 2016 的开花后天数分期 → 发育进度锚点，积温取文献值
+536–558 度·日）。此时结果里 `calibrated=False` 并附 `PHENOLOGY_NOTE` 中文
+说明，界面与接口同步标注"经验估算·未标定"。`ESTIMATION_MODE=off` 恢复
+"未标定就拒绝出数"的旧行为。
+
 ## 不做的事
 
-- 不编造产量数字：未标定时 `daysToRipe` / `projectedYieldG` 一律为 None；
+- 未标定时不静默出数：经验模式出的每个数字都带 `calibrated=false` 与说明；
 - 不把检测类别直接当成发育进度：那只是外观分类；
-- 不在标定范围外外推：超出标定温度或天数范围时标记 `extrapolated`。
+- 不在标定范围外外推：超出标定温度或天数范围时标记 `extrapolated`；
+  经验模式下跨度超过 14 天直接拒绝（锚点数据只覆盖到开花后 28 天）。
 
 ## 用法
 
@@ -55,6 +64,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import json
+
+from .empirical import (
+    HORIZON_DAYS_MAX,
+    PHENOLOGY_NOTE,
+    PROGRESS_BAND,
+    empirical_progress,
+    empirical_progress_band,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -143,8 +160,14 @@ class FruitProjection:
     ready_within_horizon: bool
     """是否在预测跨度内可采"""
 
+    days_lower: float | None = None
+    """天数假设带下界（经验模式：发育进度 ±PROGRESS_BAND）"""
+
+    days_upper: float | None = None
+    """天数假设带上界"""
+
     def to_dict(self) -> dict:
-        return {
+        payload = {
             "trackId": self.track_id,
             "ripeness": round(self.ripeness, 3),
             "progress": round(self.progress, 3),
@@ -152,6 +175,10 @@ class FruitProjection:
             "daysToRipe": None if self.days_to_ripe is None else round(self.days_to_ripe, 1),
             "readyWithinHorizon": self.ready_within_horizon,
         }
+        if self.days_lower is not None and self.days_upper is not None:
+            payload["daysToRipeLower"] = round(self.days_lower, 1)
+            payload["daysToRipeUpper"] = round(self.days_upper, 1)
+        return payload
 
 
 @dataclass
@@ -170,10 +197,18 @@ class YieldPrediction:
     projected_yield_g: float | None = None
     """预测跨度内可采果实的总重（克）；需果重标定才可得"""
 
+    note: str | None = None
+    """经验估算模式的中文说明；标定模式下为 None"""
+
+    projected_yield_lower_g: float | None = None
+    projected_yield_upper_g: float | None = None
+    """总重的假设带（由各果估重区间累加得到，不是统计置信区间）"""
+
     def to_dict(self) -> dict:
-        return {
+        payload = {
             "calibrated": self.calibrated,
             "reason": self.reason,
+            "note": self.note,
             "horizonDays": self.horizon_days,
             "meanTempC": self.mean_temp_c,
             "dailyGdd": None if self.daily_gdd is None else round(self.daily_gdd, 2),
@@ -183,17 +218,34 @@ class YieldPrediction:
             "projectedYieldG": (
                 None if self.projected_yield_g is None else round(self.projected_yield_g, 1)
             ),
+            "projectedYieldLowerG": (
+                None
+                if self.projected_yield_lower_g is None
+                else round(self.projected_yield_lower_g, 1)
+            ),
+            "projectedYieldUpperG": (
+                None
+                if self.projected_yield_upper_g is None
+                else round(self.projected_yield_upper_g, 1)
+            ),
             "fruits": [fruit.to_dict() for fruit in self.fruits],
         }
+        return payload
 
 
 class YieldPredictor:
     """基于物候/积温的短期产量预测。"""
 
-    def __init__(self, calibration_path: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        calibration_path: Path | str | None = None,
+        *,
+        estimation_mode: str = "auto",
+    ) -> None:
         self.calibration_path = (
             Path(calibration_path) if calibration_path else DEFAULT_CALIBRATION_PATH
         )
+        self.estimation_mode = estimation_mode
         self.calibration: DevelopmentCalibration | None = None
         self._load()
 
@@ -227,21 +279,32 @@ class YieldPredictor:
             self.calibration = None
 
     @property
-    def available(self) -> bool:
+    def calibrated(self) -> bool:
+        """是否走真实标定（否则出的是经验估算）。"""
+        if self.estimation_mode == "empirical":
+            return False
         return self.calibration is not None and self.calibration.calibrated
 
     @property
+    def available(self) -> bool:
+        """是否能出数（标定或经验估算任一可用）。"""
+        if self.calibrated:
+            return True
+        return self.estimation_mode in {"auto", "empirical"}
+
+    @property
     def reason(self) -> str:
-        if self.calibration is None:
-            return (
-                "未找到物候标定文件，需先用田间跟踪数据标定"
-                "（同一批果实连续观测转色过程与成熟日期）"
-            )
-        if not self.calibration.calibrated:
-            return (
-                f"物候标定不足（n={self.calibration.n_samples}, R2={self.calibration.r2:.2f}），"
-                "需≥20 样本且 R2≥0.6"
-            )
+        if self.estimation_mode == "off" or self.calibration is not None:
+            if self.calibration is None:
+                return (
+                    "未找到物候标定文件，需先用田间跟踪数据标定"
+                    "（同一批果实连续观测转色过程与成熟日期）"
+                )
+            if not self.calibration.calibrated:
+                return (
+                    f"物候标定不足（n={self.calibration.n_samples}, R2={self.calibration.r2:.2f}），"
+                    "需≥20 样本且 R2≥0.6"
+                )
         return ""
 
     def predict(
@@ -252,13 +315,25 @@ class YieldPredictor:
     ) -> YieldPrediction:
         """预测未来 `horizon_days` 天内可采收的果实。
 
-        @param fruits [{"ripeness": float, "trackId": int|None, "weightG": float|None}, ...]
+        @param fruits [{"ripeness": float, "trackId": int|None, "weightG": float|None,
+            "weightLowerG": float|None, "weightUpperG": float|None}, ...]
         @param mean_temp_c 未来平均气温；缺失时无法把积温换算成天数
         @param horizon_days 预测跨度，默认取标定验证过的跨度
         """
+        if self.calibrated and self.calibration is not None:
+            return self._predict_calibrated(fruits, mean_temp_c, horizon_days)
+        if self.estimation_mode in {"auto", "empirical"}:
+            return self._predict_empirical(fruits, mean_temp_c, horizon_days)
+        return YieldPrediction(calibrated=False, reason=self.reason)
+
+    def _predict_calibrated(
+        self,
+        fruits: list[dict],
+        mean_temp_c: float | None,
+        horizon_days: int | None,
+    ) -> YieldPrediction:
         calibration = self.calibration
-        if calibration is None or not calibration.calibrated:
-            return YieldPrediction(calibrated=False, reason=self.reason)
+        assert calibration is not None  # 调用方已判定
 
         horizon = horizon_days or calibration.horizon_days
         if horizon > calibration.horizon_days:
@@ -294,6 +369,8 @@ class YieldPredictor:
         ripe_now = 0
         ready = 0
         yield_g = 0.0
+        yield_lower = 0.0
+        yield_upper = 0.0
         yield_complete = True
 
         for fruit in fruits:
@@ -313,6 +390,8 @@ class YieldPredictor:
                     yield_complete = False
                 else:
                     yield_g += float(weight)
+                    yield_lower += float(fruit.get("weightLowerG", weight))
+                    yield_upper += float(fruit.get("weightUpperG", weight))
 
             projections.append(
                 FruitProjection(
@@ -325,6 +404,7 @@ class YieldPredictor:
                 )
             )
 
+        complete = bool(ready and yield_complete)
         return YieldPrediction(
             calibrated=True,
             horizon_days=horizon,
@@ -335,20 +415,136 @@ class YieldPredictor:
             ripe_now=ripe_now,
             ready_within_horizon=ready,
             # 只有每个可采果实都有重量时才给总重，否则宁缺勿滥
-            projected_yield_g=yield_g if (ready and yield_complete) else None,
+            projected_yield_g=yield_g if complete else None,
+            projected_yield_lower_g=yield_lower if complete else None,
+            projected_yield_upper_g=yield_upper if complete else None,
+        )
+
+    def _predict_empirical(
+        self,
+        fruits: list[dict],
+        mean_temp_c: float | None,
+        horizon_days: int | None,
+    ) -> YieldPrediction:
+        """经验系数预测（文献锚点，未经本项目标定）。
+
+        始终 `calibrated=False` 并带 `PHENOLOGY_NOTE`。缺少气温、或气温不高于
+        基点温度时**不给天数**——积温换算不了，这不属于"估不准"而是"算不出来"；
+        但逐果的可观测事实（成熟度、已成熟与否）照常返回，不因此清空。
+        """
+        horizon = horizon_days or HORIZON_DAYS_MAX
+        if horizon > HORIZON_DAYS_MAX:
+            return YieldPrediction(
+                calibrated=False,
+                reason=(
+                    f"预测跨度 {horizon} 天超出经验系数覆盖范围 {HORIZON_DAYS_MAX} 天"
+                    "（锚点数据只覆盖到开花后 28 天），拒绝外推"
+                ),
+                note=PHENOLOGY_NOTE,
+                horizon_days=horizon,
+            )
+
+        # daily_gdd 为 None 表示"算不出天数"；<=0 表示果实停止发育
+        daily_gdd: float | None = None
+        no_days_reason = "缺少未来平均气温（meanTempC），无法把积温换算为天数"
+        if mean_temp_c is not None:
+            daily_gdd = mean_temp_c - T_BASE_C
+            if daily_gdd <= 0:
+                no_days_reason = (
+                    f"平均气温 {mean_temp_c}°C 不高于基点温度 {T_BASE_C}°C，"
+                    "果实停止发育，无法预测"
+                )
+            else:
+                no_days_reason = ""
+
+        projections: list[FruitProjection] = []
+        ripe_now = 0
+        ready = 0
+        yield_g = 0.0
+        yield_lower = 0.0
+        yield_upper = 0.0
+        yield_complete = True
+
+        for fruit in fruits:
+            ripeness = float(fruit.get("ripeness", 0.0))
+            progress = empirical_progress(ripeness)
+            remaining_gdd = GDD_TOTAL_DEFAULT * (1.0 - progress)
+            is_ripe = ripeness >= RIPE_NOW_THRESHOLD
+
+            days: float | None = None
+            days_lower: float | None = None
+            days_upper: float | None = None
+            if daily_gdd is not None and daily_gdd > 0:
+                low_progress, high_progress = empirical_progress_band(ripeness)
+                days = remaining_gdd / daily_gdd
+                days_upper = GDD_TOTAL_DEFAULT * (1.0 - low_progress) / daily_gdd
+                days_lower = GDD_TOTAL_DEFAULT * (1.0 - high_progress) / daily_gdd
+
+            # 没有天数时只有"已成熟"是确定可采的，其余无法判断
+            within = is_ripe or (days is not None and days <= horizon)
+
+            if is_ripe:
+                ripe_now += 1
+            if within:
+                ready += 1
+                weight = fruit.get("weightG")
+                if weight is None:
+                    yield_complete = False
+                else:
+                    yield_g += float(weight)
+                    yield_lower += float(fruit.get("weightLowerG", weight))
+                    yield_upper += float(fruit.get("weightUpperG", weight))
+
+            projections.append(
+                FruitProjection(
+                    track_id=fruit.get("trackId"),
+                    ripeness=ripeness,
+                    progress=progress,
+                    remaining_gdd=remaining_gdd,
+                    days_to_ripe=0.0 if is_ripe else days,
+                    ready_within_horizon=within,
+                    days_lower=0.0 if is_ripe else days_lower,
+                    days_upper=0.0 if is_ripe else days_upper,
+                )
+            )
+
+        # 天数算不出来时不报总重：跨度内可采的果数本身就不确定
+        complete = bool(ready and yield_complete and not no_days_reason)
+        return YieldPrediction(
+            calibrated=False,
+            reason=no_days_reason,
+            note=PHENOLOGY_NOTE,
+            horizon_days=horizon,
+            mean_temp_c=mean_temp_c,
+            daily_gdd=daily_gdd,
+            extrapolated=(
+                mean_temp_c is not None and not (5.0 <= mean_temp_c <= 30.0)
+            ),
+            fruits=projections,
+            ripe_now=ripe_now,
+            ready_within_horizon=ready,
+            projected_yield_g=yield_g if complete else None,
+            projected_yield_lower_g=yield_lower if complete else None,
+            projected_yield_upper_g=yield_upper if complete else None,
         )
 
     def info(self) -> dict:
         return {
             "available": self.available,
+            "calibrated": self.calibrated,
+            "estimationMode": self.estimation_mode,
             "reason": self.reason,
+            "note": None if self.calibrated else (PHENOLOGY_NOTE if self.available else None),
             "calibration": self.calibration.to_dict() if self.calibration else None,
             "literature": {
                 "t_base_c": T_BASE_C,
                 "gdd_total_range": list(GDD_TOTAL_RANGE),
+                "progress_band": PROGRESS_BAND,
                 "sources": [
                     "MDPI Agronomy 13(10):2489 (2023) - Tb=3C, 43-56 days flower to ripe",
                     "Taylor & Francis (2007) - Tb=3C, 536-558 degree-days flowering to ripening",
+                    "Jia et al. 2016, Plant Biotechnol. J. 14(10):2045-2065 - "
+                    "strawberry fruit stages at 7/13/16/19/22/25/28 days after anthesis",
                 ],
             },
         }

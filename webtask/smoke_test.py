@@ -54,6 +54,71 @@ def _first_val_image() -> Path:
     return images[0]
 
 
+def _assert_estimation_contract(result: dict) -> None:
+    """经验估算出数时必须带"未标定"标记——下游绝不能把估算当实测。
+
+    逐字段核对：标定字段为 false 时，估算说明必须存在；标定为 true 时，
+    说明必须缺席；任何估重数字都不允许在 `weightAvailable=false` 时出现。
+    """
+    calibrated = result.get("weightCalibrated")
+    available = result.get("weightAvailable")
+    note = result.get("weightEstimateNote")
+    if available:
+        assert calibrated is not None, result
+        if calibrated is False:
+            assert note and "经验估算" in note and "未标定" in note, result
+        else:
+            assert note is None, result
+    for target in result["targets"]:
+        if target["targetCode"] not in {"RP", "UR"}:
+            continue
+        has_weight = target.get("estimatedWeightG") is not None
+        assert has_weight == bool(target.get("weightAvailable")), target
+        if has_weight and target.get("weightCalibrated") is False:
+            assert "经验估算" in (target.get("weightEstimateNote") or ""), target
+        if target.get("ripenessGrade") is not None:
+            assert target["ripenessGrade"] in {"青果", "转色果", "成熟果"}, target
+
+
+def _assert_no_numbers(result: dict) -> None:
+    """ESTIMATION_MODE=off 且未标定时，不允许出现任何估重与天数数字。"""
+    assert result.get("weightAvailable") is False, result
+    assert result.get("estimatedYieldG") is None, result
+    for target in result["targets"]:
+        for field in ("estimatedWeightG", "weightLowerG", "weightUpperG", "areaCm2"):
+            assert target.get(field) is None, target
+
+
+def _assert_off_mode(service) -> None:
+    """切到 off：估重与产量预测都回到"未标定就拒绝出数"。"""
+    from webtask.app.weight import WeightEstimator
+    from webtask.app.yield_forecast import YieldPredictor
+
+    estimator = WeightEstimator(
+        service.settings.weight_model_path, estimation_mode="off"
+    )
+    predictor = YieldPredictor(
+        service.settings.phenology_path, estimation_mode="off"
+    )
+    assert estimator.available is False, estimator.info()
+    assert estimator.calibrated is False, estimator.info()
+    assert estimator.reason, estimator.info()
+    assert estimator.estimate_empirical(80, 80, reference_width_px=70) is None
+
+    assert predictor.available is False, predictor.info()
+    assert predictor.calibrated is False, predictor.info()
+    assert predictor.reason, predictor.info()
+    prediction = predictor.predict(
+        [{"ripeness": 0.4, "trackId": 1, "weightG": 12.0}], mean_temp_c=18.0
+    )
+    payload = prediction.to_dict()
+    assert payload["calibrated"] is False, payload
+    assert payload["reason"], payload
+    assert payload["projectedYieldG"] is None, payload
+    assert payload["fruits"] == [], payload
+    print("  off 模式: 估重与产量预测均拒绝出数（reason 已给出）")
+
+
 def main() -> int:
     image = _first_val_image()
     print(f"测试图片: {image}")
@@ -82,6 +147,7 @@ def main() -> int:
         assert single["resultStatus"] == "SUCCESS", single
         assert single["targetCount"] == len(single["targets"]), single
         assert single["imageWidth"] > 0 and single["imageHeight"] > 0
+        _assert_estimation_contract(single)
         print(
             "  结果: status=%s harvest=%s targets=%s ripe=%s unripe=%s stem=%s costMs=%s"
             % (
@@ -92,6 +158,16 @@ def main() -> int:
                 single.get("unripeCount"),
                 single.get("stemCount"),
                 single["costMs"],
+            )
+        )
+        print(
+            "  三档: 青果=%s 转色果=%s 成熟果=%s | 估重 calibrated=%s yieldG=%s"
+            % (
+                single.get("greenCount"),
+                single.get("turningCount"),
+                single.get("ripeGradeCount"),
+                single.get("weightCalibrated"),
+                single.get("estimatedYieldG"),
             )
         )
 
@@ -189,6 +265,7 @@ def main() -> int:
             writer.write(sample_frame)
         writer.release()
 
+        # 三个视频请求共用同一段临时视频：视频文件在最后一个请求结束前不删除
         try:
             with video_path.open("rb") as handle:
                 video_response = client.post(
@@ -216,9 +293,22 @@ def main() -> int:
                         "tracking": "false",
                     },
                 )
+            # 带气温的视频请求：经验模式下必须给出天数
+            with video_path.open("rb") as handle:
+                temp_response = client.post(
+                    "/api/v1/eval/video",
+                    files={"file": ("smoke.avi", handle, "video/x-msvideo")},
+                    data={
+                        "traceId": "smoke-video-temp",
+                        "taskId": "SMOKE-VIDEO-TEMP",
+                        "apiConfigId": "1",
+                        "sampleFps": "2",
+                        "maxFrames": "6",
+                        "meanTempC": "18",
+                    },
+                )
         finally:
             video_path.unlink(missing_ok=True)
-
         video_body = video_response.json()
         print("video:", video_response.status_code, video_body.get("code"), video_body.get("msg"))
         assert video_response.status_code == 200, video_body
@@ -269,6 +359,46 @@ def main() -> int:
         assert bad_video.status_code == 400
 
         assert client.get("/debug/results/SMOKE-VIDEO-001").status_code == 200
+
+        # 视频跟踪模式下必须给出产量预测；经验估算时带 note 与 calibrated=false
+        yield_forecast = video_result["summary"].get("yieldForecast")
+        assert yield_forecast is not None, video_result["summary"]
+        assert yield_forecast["calibrated"] is False, yield_forecast
+        assert "经验估算" in (yield_forecast.get("note") or ""), yield_forecast
+        assert yield_forecast["trackedFruits"] >= 1, yield_forecast
+        grades = video_result["summary"].get("grades")
+        assert grades is not None, video_result["summary"]
+        assert grades["greenDetections"] + grades["turningDetections"] + grades[
+            "ripeDetections"
+        ] == sum(item["ripeCount"] + item["unripeCount"] for item in video_result["frames"]), grades
+        print(
+            "  产量预测: trackedFruits=%s ripeNow=%s ready=%s yieldG=%s note=%s"
+            % (
+                yield_forecast["trackedFruits"],
+                yield_forecast.get("ripeNow"),
+                yield_forecast.get("readyWithinHorizon"),
+                yield_forecast.get("projectedYieldG"),
+                (yield_forecast.get("note") or "")[:24],
+            )
+        )
+
+        # 带气温的视频请求：经验模式下必须给出天数
+        temp_forecast = temp_response.json()["data"]["results"][0]["summary"]["yieldForecast"]
+        assert temp_forecast["meanTempC"] == 18, temp_forecast
+        assert temp_forecast["dailyGdd"] == 15, temp_forecast
+        assert temp_forecast["fruits"], temp_forecast
+        assert all(f["daysToRipe"] is not None for f in temp_forecast["fruits"]), temp_forecast
+
+        # 缺气温时不给天数（积温无法换算），但仍说明原因并保留逐果可观测事实。
+        # 已成熟果的 daysToRipe=0 是事实而非预测，因此只断言"没有正的天数"。
+        assert yield_forecast["fruits"], yield_forecast
+        assert yield_forecast["reason"], yield_forecast
+        assert yield_forecast["projectedYieldG"] is None, yield_forecast
+        assert not [
+            f for f in yield_forecast["fruits"] if (f["daysToRipe"] or 0) > 0
+        ], yield_forecast
+
+        _assert_off_mode(client.app.state.service)
 
         callbacks = client.get("/debug/callbacks", params={"limit": 10}).json()["data"]["items"]
         assert len(callbacks) >= 2, callbacks

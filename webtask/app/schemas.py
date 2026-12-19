@@ -24,8 +24,12 @@ class Target(BaseModel):
     trackId: int | None = Field(default=None, ge=0)
 
     # --- 成熟度（webtask/app/ripeness.py）---
-    # ripeness 保留为字符串阶段标签，兼容既有契约；连续值在 ripenessScore。
+    # ripeness 保留为字符串阶段标签（四档明细），兼容既有契约；连续值在
+    # ripenessScore，赛题口径三档（青果/转色果/成熟果）在 ripenessGrade。
     ripeness: str | None = Field(default=None, description="成熟阶段标签：成熟/近熟/转色/未熟/不涉及")
+    ripenessGrade: str | None = Field(
+        default=None, description="赛题口径三档：青果/转色果/成熟果（由 ripenessScore 切出）"
+    )
     ripenessScore: float | None = Field(
         default=None, ge=0, le=1, description="连续成熟度，即标定后的 P(ripe)"
     )
@@ -34,14 +38,27 @@ class Target(BaseModel):
     whiteRatio: float | None = Field(default=None, ge=0, le=1, description="框内低饱和度像素占比")
 
     # --- 估重（webtask/app/weight.py）---
-    # 未标定时以下字段全部为 None，绝不回退到任何默认系数。
+    # 标定时 weightCalibrated=true；经验估算时为 false 且带 weightEstimateNote。
+    # ESTIMATION_MODE=off 且未标定时，以下估重字段全部为 None，绝不回退默认系数。
     estimatedWeightG: float | None = Field(default=None, ge=0)
-    weightLowerG: float | None = Field(default=None, ge=0, description="95% 预测区间下界")
-    weightUpperG: float | None = Field(default=None, ge=0, description="95% 预测区间上界")
+    weightLowerG: float | None = Field(default=None, ge=0, description="预测区间/假设带下界")
+    weightUpperG: float | None = Field(default=None, ge=0, description="预测区间/假设带上界")
     areaCm2: float | None = Field(default=None, ge=0, description="换算后的果实面积（平方厘米）")
     weightConfidence: float | None = Field(default=None, ge=0, le=1, description="标定模型 R²")
     weightAvailable: bool | None = Field(
-        default=None, description="估重是否可用（未标定时为 false）"
+        default=None, description="估重是否出数（未标定且关闭经验估算时为 false）"
+    )
+    weightCalibrated: bool | None = Field(
+        default=None, description="估重是否来自真实标定；false 表示经验估算·未标定"
+    )
+    weightEstimateNote: str | None = Field(
+        default=None, description="经验估算说明（中文），标定时不返回"
+    )
+    weightScaleSource: str | None = Field(
+        default=None, description="像素尺度来源：camera 或 median_fruit_width[_few]"
+    )
+    occluded: bool | None = Field(
+        default=None, description="外接矩形过细长，果实大概率被遮挡，估重按可见部分给出"
     )
 
 
@@ -61,11 +78,24 @@ class ImageResult(BaseModel):
     unripeCount: int | None = Field(default=None, ge=0)
     stemCount: int | None = Field(default=None, ge=0)
     estimatedYieldG: float | None = Field(default=None, ge=0)
+    estimatedYieldLowerG: float | None = Field(default=None, ge=0)
+    estimatedYieldUpperG: float | None = Field(default=None, ge=0)
     weightAvailable: bool | None = Field(
-        default=None, description="本次结果是否包含有效估重（未标定时为 false）"
+        default=None, description="本次结果是否包含估重（未标定且关闭经验估算时为 false）"
+    )
+    weightCalibrated: bool | None = Field(
+        default=None, description="估重是否来自真实标定；false 表示经验估算·未标定"
     )
     weightUnavailableReason: str | None = Field(
-        default=None, description="估重不可用的原因，供前端提示"
+        default=None, description="估重不出数的原因，供前端提示"
+    )
+    weightEstimateNote: str | None = Field(
+        default=None, description="经验估算说明（中文），标定时不返回"
+    )
+    greenCount: int | None = Field(default=None, ge=0, description="赛题口径：青果数")
+    turningCount: int | None = Field(default=None, ge=0, description="赛题口径：转色果数")
+    ripeGradeCount: int | None = Field(
+        default=None, ge=0, description="赛题口径：成熟果数（按颜色分数切档，与 ripeCount 不同口径）"
     )
     errorCode: str | None = None
     errorMsg: str | None = None
@@ -161,6 +191,21 @@ class VideoTrackingSummary(BaseModel):
     untrackedDetections: int = Field(ge=0)
 
 
+class VideoGradeSummary(BaseModel):
+    """赛题口径三档统计：按颜色分数切档（青果/转色果/成熟果）。
+
+    `detections` 是逐帧累计；`unique*` 按 trackId 去重。去重口径是"该果实
+    观测到的最高成熟度所在的那一档"——转色是单调过程，取最高档最接近实况。
+    """
+
+    greenDetections: int = Field(default=0, ge=0)
+    turningDetections: int = Field(default=0, ge=0)
+    ripeDetections: int = Field(default=0, ge=0)
+    uniqueGreen: int = Field(default=0, ge=0)
+    uniqueTurning: int = Field(default=0, ge=0)
+    uniqueRipe: int = Field(default=0, ge=0)
+
+
 class VideoSummary(BaseModel):
     processedFrames: int = Field(ge=1)
     totalDetections: int = Field(ge=0)
@@ -173,11 +218,14 @@ class VideoSummary(BaseModel):
     harvestFrames: int = Field(ge=0)
     harvestRatio: float = Field(ge=0, le=1)
     tracking: VideoTrackingSummary | None = None
+    grades: VideoGradeSummary | None = Field(
+        default=None, description="赛题口径三档统计（青果/转色果/成熟果）"
+    )
     yieldForecast: dict | None = Field(
         default=None,
         description=(
-            "短期产量预测（仅跟踪模式）。未标定时 calibrated=false 且不含任何"
-            "天数或产量数字，reason 说明缺少什么"
+            "短期产量预测（仅跟踪模式）。calibrated=false 表示经验估算，"
+            "带 note 说明；ESTIMATION_MODE=off 且未标定时不含任何天数或产量数字"
         ),
     )
 

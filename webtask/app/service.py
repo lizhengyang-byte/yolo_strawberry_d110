@@ -13,6 +13,7 @@ from fastapi import UploadFile
 from .callback import CallbackClient
 from .config import InferenceConfig, Settings, resolve_inference_config
 from .detector import DetectionOutput, Detector
+from .empirical import ESTIMATE_NOTE
 from .errors import (
     ApiError,
     ImageDecodeError,
@@ -294,7 +295,25 @@ class DetectionService:
             for target in output.targets
             if target.targetCode == "RP" and target.estimatedWeightG is not None
         ]
-        weight_available = self.detector.weight_estimator.available
+        lowers = [
+            target.weightLowerG
+            for target in output.targets
+            if target.targetCode == "RP" and target.estimatedWeightG is not None
+        ]
+        uppers = [
+            target.weightUpperG
+            for target in output.targets
+            if target.targetCode == "RP" and target.estimatedWeightG is not None
+        ]
+        estimator = self.detector.weight_estimator
+        weight_available = estimator.available
+        # Grade counts are cut from the colour score, independent of targetCode:
+        # a box the detector calls UR can still score as 成熟果 and vice versa.
+        grades = [
+            target.ripenessGrade
+            for target in output.targets
+            if target.targetCode in {"RP", "UR"} and target.ripenessGrade
+        ]
 
         return ImageResult(
             taskId=task_id,
@@ -312,10 +331,17 @@ class DetectionService:
             unripeCount=unripe,
             stemCount=stem,
             estimatedYieldG=round(sum(weights), 2) if weights else None,
+            estimatedYieldLowerG=round(sum(lowers), 2) if weights else None,
+            estimatedYieldUpperG=round(sum(uppers), 2) if weights else None,
             # Always report calibration state so callers can tell "no fruit"
             # apart from "weight not calibrated".
             weightAvailable=weight_available,
-            weightUnavailableReason=None if weight_available else self.detector.weight_estimator.reason,
+            weightCalibrated=estimator.calibrated,
+            weightUnavailableReason=estimator.reason or None,
+            weightEstimateNote=None if estimator.calibrated else ESTIMATE_NOTE,
+            greenCount=sum(1 for grade in grades if grade == "青果"),
+            turningCount=sum(1 for grade in grades if grade == "转色果"),
+            ripeGradeCount=sum(1 for grade in grades if grade == "成熟果"),
             targets=output.targets,
             finishedAt=_now_iso(),
         )

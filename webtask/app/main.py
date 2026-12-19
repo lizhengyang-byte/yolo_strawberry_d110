@@ -13,6 +13,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .callback import CallbackClient
 from .config import load_api_configs, load_settings
 from .detector import Detector
+from .empirical import (
+    FRUIT_DENSITY_G_CM3,
+    PROGRESS_BAND,
+    PROGRESS_OFFSET,
+    PROGRESS_SCALE,
+    REFERENCE_FRUIT_WIDTH_MM,
+    THICKNESS_WIDTH_RATIO,
+    sources,
+)
 from .errors import ApiError
 from .forecast import ForecastEngine, ForecastError, model_types
 from .schemas import (
@@ -122,6 +131,19 @@ def _service(request: Request) -> DetectionService:
     return request.app.state.service
 
 
+def empirical_coefficients() -> dict:
+    """经验系数取值与出处，供 `/healthz` 返回。"""
+    return {
+        "fruitDensityGCm3": FRUIT_DENSITY_G_CM3,
+        "thicknessWidthRatio": round(THICKNESS_WIDTH_RATIO, 4),
+        "referenceFruitWidthMm": REFERENCE_FRUIT_WIDTH_MM,
+        "progressOffset": PROGRESS_OFFSET,
+        "progressScale": round(PROGRESS_SCALE, 4),
+        "progressBand": PROGRESS_BAND,
+        "sources": sources(),
+    }
+
+
 def _forecast_engine(request: Request) -> ForecastEngine:
     return request.app.state.forecast
 
@@ -140,9 +162,12 @@ async def healthz(request: Request) -> dict:
         "status": "ok" if service else "starting",
         "modelVersion": settings.model_version,
         "device": service.detector.device if service else None,
+        "estimationMode": settings.estimation_mode,
         "weight": weight_info,
         "yieldForecast": forecast_info,
         "mlForecast": ml_forecast_info,
+        # 经验系数与出处：未标定时出数全靠这些系数，评审与下游都要能查到来源
+        "empiricalCoefficients": empirical_coefficients(),
     }
 
 

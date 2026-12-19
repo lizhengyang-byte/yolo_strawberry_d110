@@ -18,6 +18,11 @@
 
 标定流程见 `tools/calibrate_weight.py`：采集 (图像, 实测重量) 配对样本，
 拟合上式并写出 `models/weight_model.json`，本模块启动时自动加载。
+
+没有标定文件时，`ESTIMATION_MODE` 为 `auto`/`empirical` 会改用
+`empirical.py` 里带文献出处的经验系数出数（`estimate_empirical`），
+每个数字都带 `weightCalibrated=False` 与中文说明；`ESTIMATION_MODE=off`
+则恢复"未标定就不出数"。
 """
 
 from __future__ import annotations
@@ -27,6 +32,8 @@ import logging
 import math
 from dataclasses import dataclass
 from pathlib import Path
+
+from .empirical import ESTIMATE_NOTE, empirical_weight
 
 logger = logging.getLogger(__name__)
 
@@ -136,17 +143,41 @@ class CameraCalibration:
 class WeightEstimator:
     """果重估计器：组合回归模型与相机标定。
 
-    未标定时 `estimate()` 返回 `None`，调用方应据此在响应中标注"未标定"，
-    而不是回退到任何默认系数。
+    两种出数方式：
+
+    - **标定**（`models/weight_model.json` 存在且达标 + 相机参数有效）：
+      走回归模型，返回的 `weightCalibrated=True`。
+    - **经验估算**（`estimation_mode` 不为 `off` 且无标定）：用 `empirical.py`
+      里带出处的文献系数（密度 0.93 g/cm³、果厚/果宽 0.90、参考果宽 28.6 mm）
+      出数，`weightCalibrated=False`，并附中文说明。系数出处见该模块。
+
+    `estimation_mode="off"` 时恢复旧行为：未标定一律返回 `None`，不编造数字。
     """
 
-    def __init__(self, model_path: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        model_path: Path | str | None = None,
+        *,
+        estimation_mode: str = "auto",
+        camera_focal_px: float | None = None,
+        camera_distance_m: float | None = None,
+    ) -> None:
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
+        self.estimation_mode = estimation_mode
         self.model: WeightModel | None = None
         self.camera = CameraCalibration()
+        self._focal_px = camera_focal_px
+        self._distance_m = camera_distance_m
         self._load()
 
     def _load(self) -> None:
+        # 相机参数可来自环境变量（部署时最常见），也可用标定文件里记录的值。
+        if self._focal_px or self._distance_m:
+            self.camera = CameraCalibration(
+                focal_px=self._focal_px,
+                distance_m=self._distance_m,
+            )
+
         if not self.model_path.is_file():
             logger.info("未找到果重模型 %s，估重不可用（需先标定）", self.model_path)
             return
@@ -171,10 +202,12 @@ class WeightEstimator:
                 ),
             )
             camera = raw.get("camera") or {}
-            self.camera = CameraCalibration(
-                focal_px=camera.get("focal_px"),
-                distance_m=camera.get("distance_m"),
-            )
+            # 环境变量优先；标定文件只补缺，不覆盖部署配置
+            if not (self._focal_px and self._distance_m):
+                self.camera = CameraCalibration(
+                    focal_px=self._focal_px or camera.get("focal_px"),
+                    distance_m=self._distance_m or camera.get("distance_m"),
+                )
             logger.info(
                 "已加载果重模型: R2=%.3f, n=%d, area_source=%s",
                 self.model.r2,
@@ -187,18 +220,28 @@ class WeightEstimator:
 
     @property
     def available(self) -> bool:
-        """模型与相机标定都就绪时才能估重。"""
+        """是否能出数（标定或经验估算任一可用）。"""
+        if self.calibrated:
+            return True
+        return self.estimation_mode in {"auto", "empirical"}
+
+    @property
+    def calibrated(self) -> bool:
+        """是否走真实标定模型（否则出的是经验估算）。"""
+        if self.estimation_mode == "empirical":
+            return False
         return bool(self.model and self.model.calibrated and self.camera.valid)
 
     @property
     def reason(self) -> str:
-        """估重不可用的原因（用于接口提示）。"""
-        if self.model is None:
-            return "未找到果重标定模型，请先运行 tools/calibrate_weight.py"
-        if not self.model.calibrated:
-            return f"果重模型标定不足（R2={self.model.r2:.2f}, n={self.model.n_samples}），需≥10 样本且 R2≥0.5"
-        if not self.camera.valid:
-            return "缺少相机标定参数（focal_px / distance_m），无法将像素面积换算为物理面积"
+        """不出数的原因（用于接口提示）。"""
+        if self.estimation_mode == "off":
+            if self.model is None:
+                return "未找到果重标定模型，请先运行 tools/calibrate_weight.py"
+            if not self.model.calibrated:
+                return f"果重模型标定不足（R2={self.model.r2:.2f}, n={self.model.n_samples}），需≥10 样本且 R2≥0.5"
+            if not self.camera.valid:
+                return "缺少相机标定参数（focal_px / distance_m），无法将像素面积换算为物理面积"
         return ""
 
     def estimate(
@@ -207,14 +250,14 @@ class WeightEstimator:
         ripeness: float | None = None,
         distance_m: float | None = None,
     ) -> dict | None:
-        """估计单果重。
+        """标定模型估重。
 
         @param pixel_area 分割掩码的像素面积（非外接矩形）
         @param ripeness 0-1 成熟度
         @param distance_m 本次观测的相机距离，可覆盖标定默认值
-        @returns 估重结果；未标定时返回 None
+        @returns 估重结果；未标定时返回 None（经验估算走 `estimate_empirical`）
         """
-        if not self.model or not self.model.calibrated:
+        if not self.calibrated or self.model is None:
             return None
 
         camera = self.camera
@@ -236,11 +279,50 @@ class WeightEstimator:
             "extrapolated": self.model.extrapolation(area_cm2) > 0,
         }
 
+    def mm_per_px(self, distance_m: float | None = None) -> float | None:
+        """像素尺度（毫米/像素），仅相机内参与工作距离都已知时可得。"""
+        camera = self.camera
+        if distance_m and distance_m > 0:
+            camera = CameraCalibration(focal_px=camera.focal_px, distance_m=distance_m)
+        if not camera.valid:
+            return None
+        return camera.distance_m / camera.focal_px * 1000.0  # type: ignore[operator]
+
+    def estimate_empirical(
+        self,
+        bbox_width_px: float,
+        bbox_height_px: float,
+        *,
+        reference_width_px: float | None = None,
+        scale_label: str = "median_fruit_width",
+        distance_m: float | None = None,
+    ) -> dict | None:
+        """经验估算单果重（文献系数，未经本项目标定）。
+
+        @param reference_width_px 本图/本段视频成熟果短边中位数（像素），
+            用于自标定像素尺度；相机参数可用时忽略
+        @param scale_label 自标定尺度的来源标记；`_few` 后缀表示中位数由过少
+            的成熟果算出，假设带已相应放宽
+        """
+        if self.estimation_mode == "off":
+            return None
+        result = empirical_weight(
+            bbox_width_px,
+            bbox_height_px,
+            mm_per_px=self.mm_per_px(distance_m),
+            reference_width_px=reference_width_px,
+            scale_label=scale_label,
+        )
+        return result.to_dict() if result else None
+
     def info(self) -> dict:
         """标定状态，供接口与前端展示。"""
         return {
             "available": self.available,
+            "calibrated": self.calibrated,
+            "estimationMode": self.estimation_mode,
             "reason": self.reason,
+            "note": None if self.calibrated else (ESTIMATE_NOTE if self.available else None),
             "model": self.model.to_dict() if self.model else None,
             "camera": {
                 "focal_px": self.camera.focal_px,
