@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import type { UploadFileInfo } from 'naive-ui';
+import { getTargetColor, EMPIRICAL_LABEL, GRADE_COLORS, GRADE_LABELS, GRADE_ORDER } from '@/constants/strawberry';
+import { createMockVideoResult } from '@/utils/mock';
 import { fetchDetectVideo } from '@/service/api';
 import { useServiceStore } from '@/store/modules/service';
 import { useEcharts } from '@/hooks/common/echarts';
-import { getTargetColor } from '@/constants/strawberry';
-import { createMockVideoResult } from '@/utils/mock';
 
 defineOptions({
   name: 'VideoPage'
@@ -36,6 +36,30 @@ const summary = computed(() => result.value?.summary || null);
 const trackingSummary = computed(() => summary.value?.tracking || null);
 const yieldForecast = computed(() => summary.value?.yieldForecast || null);
 
+/** the forecast has numbers when at least one fruit got a day estimate */
+const forecastHasNumbers = computed(() => Boolean(yieldForecast.value?.fruits?.length));
+
+/** days exist only when a mean temperature was supplied */
+const forecastHasDays = computed(() => (yieldForecast.value?.fruits || []).some(fruit => fruit.daysToRipe != null));
+
+/** fruits sorted by days to ripe (already-ripe first), for the per-fruit list */
+const forecastDays = computed(() => {
+  const fruits = yieldForecast.value?.fruits || [];
+
+  return [...fruits].sort((a, b) => (a.daysToRipe ?? 99) - (b.daysToRipe ?? 99));
+});
+
+const gradeSummary = computed(() => {
+  const grades = summary.value?.grades;
+
+  if (!grades) return null;
+
+  return {
+    unique: { green: grades.uniqueGreen, turning: grades.uniqueTurning, ripe: grades.uniqueRipe },
+    detections: { green: grades.greenDetections, turning: grades.turningDetections, ripe: grades.ripeDetections }
+  };
+});
+
 const isSuccess = computed(() => result.value?.resultStatus === 'SUCCESS');
 
 const frames = computed(() => result.value?.frames || []);
@@ -52,7 +76,9 @@ const { domRef, updateOptions } = useEcharts(() => ({
     itemWidth: 12,
     itemHeight: 8
   },
-  grid: { left: 8, right: 12, bottom: 8, top: 36, containLabel: true },
+  // ECharts 6 ignores `containLabel` unless the legacy grid component is
+  // registered, so the margins are explicit instead.
+  grid: { left: 40, right: 16, bottom: 28, top: 36 },
   xAxis: {
     type: 'category',
     boundaryGap: false,
@@ -203,12 +229,20 @@ const videoInfoItems = computed(() => {
 });
 
 const harvestPercent = computed(() => Math.round((summary.value?.harvestRatio || 0) * 100));
+
+// the header status tag reads this store; probe once on entry so it does not
+// stay on "检测中" while the service is in fact reachable
+onMounted(() => {
+  serviceStore.check();
+});
 </script>
 
 <template>
   <NSpace vertical :size="16">
     <NAlert v-if="serviceStore.isDemo" type="warning" :bordered="false" class="rd-8px">
-      算法服务当前不可达，视频结果将以<strong>演示数据</strong>展示。启动服务后自动恢复真实推理。
+      算法服务当前不可达，视频结果将以
+      <strong>演示数据</strong>
+      展示。启动服务后自动恢复真实推理。
     </NAlert>
 
     <NGrid :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
@@ -216,12 +250,7 @@ const harvestPercent = computed(() => Math.round((summary.value?.harvestRatio ||
         <NCard title="视频识别" :bordered="false" class="card-wrapper">
           <NForm label-placement="top" :show-feedback="false">
             <NFormItem label="视频文件">
-              <NUpload
-                accept="video/*"
-                :default-upload="false"
-                :show-file-list="false"
-                @change="handleUploadChange"
-              >
+              <NUpload accept="video/*" :default-upload="false" :show-file-list="false" @change="handleUploadChange">
                 <NButton secondary block>
                   <template #icon>
                     <SvgIcon icon="mdi:video-outline" />
@@ -281,7 +310,14 @@ const harvestPercent = computed(() => Math.round((summary.value?.harvestRatio ||
               跟踪对抽帧率敏感，建议 sampleFps ≥ 5 以获得稳定的去重结果。
             </NAlert>
 
-            <NButton type="primary" block class="mt-20px" :loading="loading" :disabled="!videoFile" @click="handleSubmit">
+            <NButton
+              type="primary"
+              block
+              class="mt-20px"
+              :loading="loading"
+              :disabled="!videoFile"
+              @click="handleSubmit"
+            >
               <template #icon>
                 <SvgIcon icon="mdi:movie-open-check-outline" />
               </template>
@@ -365,51 +401,139 @@ const harvestPercent = computed(() => Math.round((summary.value?.harvestRatio ||
               <div class="mb-8px text-13px font-medium">跟踪去重明细</div>
               <div class="flex flex-wrap gap-20px">
                 <span class="text-13px opacity-70">
-                  轨迹总数 <strong class="tabular-nums">{{ trackingSummary.totalTracks }}</strong>
+                  轨迹总数
+                  <strong class="tabular-nums">{{ trackingSummary.totalTracks }}</strong>
                 </span>
                 <span class="text-13px opacity-70">
-                  果梗 <strong class="tabular-nums">{{ trackingSummary.uniqueStems }}</strong>
+                  果梗
+                  <strong class="tabular-nums">{{ trackingSummary.uniqueStems }}</strong>
                 </span>
                 <span class="text-13px opacity-70">
-                  未关联轨迹的检测 <strong class="tabular-nums">{{ trackingSummary.untrackedDetections }}</strong>
+                  未关联轨迹的检测
+                  <strong class="tabular-nums">{{ trackingSummary.untrackedDetections }}</strong>
                 </span>
                 <span class="text-13px opacity-50">跟踪器 {{ trackingSummary.tracker }}</span>
               </div>
             </div>
 
             <div v-if="yieldForecast">
-              <div class="mb-8px text-13px font-medium">短期产量预测</div>
+              <div class="mb-8px flex-y-center gap-8px">
+                <span class="text-13px font-medium">短期产量预测</span>
+                <NTag
+                  v-if="forecastHasNumbers && !yieldForecast.calibrated"
+                  size="small"
+                  type="warning"
+                  :bordered="false"
+                >
+                  {{ EMPIRICAL_LABEL }}
+                </NTag>
+                <NTag v-else-if="forecastHasNumbers" size="small" type="success" :bordered="false">已标定</NTag>
+              </div>
 
-              <NAlert v-if="!yieldForecast.calibrated" type="warning" :bordered="false" class="mb-8px rd-8px">
-                预测未启用：{{ yieldForecast.reason }}
+              <NAlert v-if="!forecastHasNumbers" type="warning" :bordered="false" class="mb-8px rd-8px">
+                预测未出数：{{ yieldForecast.reason }}
                 <div class="mt-4px text-12px opacity-70">
-                  已跟踪到 {{ yieldForecast.trackedFruits }} 个果实，但缺少标定数据时不输出天数与产量。
+                  已跟踪到 {{ yieldForecast.trackedFruits }} 个果实，但当前模式下不输出天数与产量。
                 </div>
               </NAlert>
 
               <template v-else>
                 <div class="flex flex-wrap gap-20px">
                   <span class="text-13px opacity-70">
-                    当前可采 <strong class="tabular-nums">{{ yieldForecast.ripeNow }}</strong>
+                    当前可采
+                    <strong class="tabular-nums">{{ yieldForecast.ripeNow }}</strong>
                   </span>
-                  <span class="text-13px opacity-70">
+                  <span v-if="forecastHasDays" class="text-13px opacity-70">
                     {{ yieldForecast.horizonDays }} 天内可采
                     <strong class="tabular-nums">{{ yieldForecast.readyWithinHorizon }}</strong>
                   </span>
                   <span class="text-13px opacity-70">
                     预计产量
                     <strong class="tabular-nums">
-                      {{ yieldForecast.projectedYieldG != null ? `${yieldForecast.projectedYieldG} g` : '未标定估重' }}
+                      {{
+                        yieldForecast.projectedYieldG != null
+                          ? `${yieldForecast.projectedYieldG.toFixed(1)} g`
+                          : '未出数'
+                      }}
                     </strong>
+                    <span
+                      v-if="yieldForecast.projectedYieldLowerG != null && yieldForecast.projectedYieldUpperG != null"
+                      class="text-12px opacity-60"
+                    >
+                      （假设带 {{ yieldForecast.projectedYieldLowerG.toFixed(1) }}–{{
+                        yieldForecast.projectedYieldUpperG.toFixed(1)
+                      }}
+                      g）
+                    </span>
                   </span>
-                  <span class="text-13px opacity-50">
-                    日积温 {{ yieldForecast.dailyGdd?.toFixed(1) }} °C·d
+                  <span v-if="yieldForecast.dailyGdd != null" class="text-13px opacity-50">
+                    日积温 {{ yieldForecast.dailyGdd.toFixed(1) }} °C·d
                   </span>
                 </div>
-                <NAlert v-if="yieldForecast.extrapolated" type="warning" :bordered="false" class="mt-8px rd-8px">
-                  气温超出标定覆盖范围，预测为外推结果，仅供参考。
+
+                <NAlert v-if="!yieldForecast.calibrated" type="warning" :bordered="false" class="mt-8px rd-8px">
+                  {{ yieldForecast.note }}
                 </NAlert>
+                <NAlert v-if="yieldForecast.reason" type="info" :bordered="false" class="mt-8px rd-8px">
+                  {{ yieldForecast.reason }}
+                </NAlert>
+                <NAlert v-if="yieldForecast.yieldIsPartial" type="info" :bordered="false" class="mt-8px rd-8px">
+                  总重只含已估出重量的果实；{{ yieldForecast.excludedFruits }} 个果实未估出重量，点估计按 0
+                  计，上界按文献实测上限补足。
+                </NAlert>
+                <NAlert v-if="yieldForecast.extrapolated" type="warning" :bordered="false" class="mt-8px rd-8px">
+                  气温超出覆盖范围，预测为外推结果，仅供参考。
+                </NAlert>
+
+                <div v-if="forecastDays.length" class="mt-10px max-h-220px overflow-auto">
+                  <div class="mb-6px text-12px opacity-60">逐果预测（按 trackId 去重；果重取各帧观测的中位数）</div>
+                  <div
+                    v-for="(fruit, index) in forecastDays"
+                    :key="fruit.trackId ?? index"
+                    class="flex flex-wrap items-center justify-between gap-12px border-b border-b-[var(--layout-bg-color)] py-6px text-13px"
+                  >
+                    <span class="opacity-70">#{{ fruit.trackId }} · 成熟度 {{ fruit.ripeness.toFixed(2) }}</span>
+                    <span class="tabular-nums">
+                      {{
+                        fruit.daysToRipe === 0
+                          ? '已成熟'
+                          : fruit.daysToRipe == null
+                            ? '无法预测天数'
+                            : `${fruit.daysToRipe.toFixed(1)} 天后`
+                      }}
+                      <span
+                        v-if="fruit.daysToRipeLower != null && fruit.daysToRipeUpper != null && fruit.daysToRipe !== 0"
+                        class="text-12px opacity-50"
+                      >
+                        （{{ fruit.daysToRipeLower.toFixed(1) }}–{{ fruit.daysToRipeUpper.toFixed(1) }}）
+                      </span>
+                      <span class="ml-10px opacity-70">
+                        {{ fruit.weightG != null ? `${fruit.weightG.toFixed(1)} g` : '未估重' }}
+                      </span>
+                    </span>
+                  </div>
+                </div>
               </template>
+            </div>
+
+            <div v-if="gradeSummary">
+              <div class="mb-8px text-13px font-medium">赛题三档统计（按颜色成熟度分数切档）</div>
+              <div class="flex flex-wrap gap-20px">
+                <div v-for="key in GRADE_ORDER" :key="key" class="flex-y-center gap-6px">
+                  <span
+                    class="inline-block h-10px w-10px rd-full"
+                    :style="{ backgroundColor: GRADE_COLORS[key] }"
+                  ></span>
+                  <span class="text-13px opacity-80">{{ GRADE_LABELS[key] }}</span>
+                  <span class="text-14px font-semibold tabular-nums" :style="{ color: GRADE_COLORS[key] }">
+                    {{ gradeSummary.unique[key] }}
+                  </span>
+                  <span class="text-12px opacity-50">去重 · 逐帧 {{ gradeSummary.detections[key] }}</span>
+                </div>
+              </div>
+              <div class="mt-4px text-12px opacity-60">
+                与上面的检测类别是两套口径；未启用跟踪时无法跨帧去重，去重数为 0。
+              </div>
             </div>
 
             <div>
@@ -418,7 +542,9 @@ const harvestPercent = computed(() => Math.round((summary.value?.harvestRatio ||
             </div>
 
             <NAlert type="info" :bordered="false" class="rd-8px">
-              跟踪去重只在单段视频内有效：镜头绕回或跨视频会重复计数，<code>unique*</code> 不等于全棚唯一果实数。
+              跟踪去重只在单段视频内有效：镜头绕回或跨视频会重复计数，
+              <code>unique*</code>
+              不等于全棚唯一果实数。
             </NAlert>
           </NSpace>
         </NCard>

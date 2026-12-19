@@ -1,0 +1,33 @@
+{
+  "weights": "run/v8s_strawberry/weights/best.pt",
+  "split": "test",
+  "results": [
+    {
+      "conf": 0.25,
+      "gate": null,
+      "tp": 345,
+      "fp": 157,
+      "fn": 163,
+      "precision": 0.6873,
+      "recall": 0.6791,
+      "f1": 0.6832,
+      "per_class": {
+        "1": {
+          "tp": 206,
+          "fp": 50,
+          "fn": 21
+        },
+        "0": {
+          "tp": 95,
+          "fp": 73,
+          "fn": 113
+        },
+        "2": {
+          "tp": 44,
+          "fp": 34,
+          "fn": 29
+        }
+      }
+    }
+  ]
+}

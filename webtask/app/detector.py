@@ -206,9 +206,9 @@ class Detector:
     def _enrich_targets(self, targets: list[Target], image: np.ndarray) -> None:
         """Attach ripeness and weight to fruit targets, in place (single image).
 
-        Weight needs no pixels, so it is split out into `attach_weights`: the
-        video path calls it per frame while collecting, because a moving camera
-        changes the pixel scale from frame to frame.
+        Weight needs no pixels, so it is split out into `attach_weights`: every
+        frame of a video goes through here with its own pixels, so the pixel
+        scale is recomputed per frame (a moving camera changes it).
         """
         self.attach_ripeness(targets, image)
         self.attach_weights(targets)

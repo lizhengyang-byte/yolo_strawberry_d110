@@ -38,7 +38,7 @@
     "gen-route": "pnpm sa gen-route",
     "lint": "vp lint --fix && eslint --fix .",
     "prepare": "vp config --no-agent",
-    "preview": "vp preview",
+    "preview": "vp preview --mode prod",
     "release": "pnpm sa release",
     "typecheck": "vue-tsc --noEmit --skipLibCheck",
     "upkg": "pnpm sa update-pkg"

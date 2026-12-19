@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { UploadFileInfo } from 'naive-ui';
-import { fetchDebugResult, fetchDetectBatch } from '@/service/api';
-import { useServiceStore } from '@/store/modules/service';
 import { ERROR_HINTS, getTargetColor } from '@/constants/strawberry';
 import { createMockImageResult } from '@/utils/mock';
+import { fetchDebugResult, fetchDetectBatch } from '@/service/api';
+import { useServiceStore } from '@/store/modules/service';
 
 defineOptions({
   name: 'BatchPage'
@@ -172,28 +172,31 @@ function runDemoBatch() {
   rows.value.forEach((row, index) => {
     row.status = 'running';
 
-    setTimeout(() => {
-      // one task fails on purpose, mirroring the real partial-failure semantics
-      if (index === rows.value.length - 1) {
-        row.status = 'failed';
-        row.result = {
-          ...createMockImageResult(index + 1),
-          taskId: row.taskId,
-          resultStatus: 'FAILED',
-          errorCode: 'IMAGE_NOT_FOUND',
-          errorMsg: '图像文件不存在',
-          targetCount: 0,
-          targets: [],
-          harvestStatus: null,
-          imageWidth: null,
-          imageHeight: null
-        };
-        return;
-      }
+    setTimeout(
+      () => {
+        // one task fails on purpose, mirroring the real partial-failure semantics
+        if (index === rows.value.length - 1) {
+          row.status = 'failed';
+          row.result = {
+            ...createMockImageResult(index + 1),
+            taskId: row.taskId,
+            resultStatus: 'FAILED',
+            errorCode: 'IMAGE_NOT_FOUND',
+            errorMsg: '图像文件不存在',
+            targetCount: 0,
+            targets: [],
+            harvestStatus: null,
+            imageWidth: null,
+            imageHeight: null
+          };
+          return;
+        }
 
-      row.result = createMockImageResult(index + 11, { taskId: row.taskId, imageName: row.imageName });
-      row.status = 'success';
-    }, 500 + index * 350);
+        row.result = createMockImageResult(index + 11, { taskId: row.taskId, imageName: row.imageName });
+        row.status = 'success';
+      },
+      500 + index * 350
+    );
   });
 }
 
@@ -245,12 +248,20 @@ async function handleSubmit() {
 }
 
 onUnmounted(stopPolling);
+
+// the header status tag reads this store; probe once on entry so it does not
+// stay on "检测中" while the service is in fact reachable
+onMounted(() => {
+  serviceStore.check();
+});
 </script>
 
 <template>
   <NSpace vertical :size="16">
     <NAlert v-if="serviceStore.isDemo" type="warning" :bordered="false" class="rd-8px">
-      算法服务当前不可达，批次将以<strong>演示数据</strong>运行。启动服务后自动恢复真实推理。
+      算法服务当前不可达，批次将以
+      <strong>演示数据</strong>
+      运行。启动服务后自动恢复真实推理。
     </NAlert>
 
     <NGrid :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
@@ -313,7 +324,14 @@ onUnmounted(stopPolling);
               </NGi>
             </NGrid>
 
-            <NButton type="primary" block class="mt-20px" :loading="submitting" :disabled="!rows.length" @click="handleSubmit">
+            <NButton
+              type="primary"
+              block
+              class="mt-20px"
+              :loading="submitting"
+              :disabled="!rows.length"
+              @click="handleSubmit"
+            >
               <template #icon>
                 <SvgIcon icon="mdi:play-circle-outline" />
               </template>
@@ -332,7 +350,9 @@ onUnmounted(stopPolling);
               <span>批次进度</span>
               <NTag v-if="usedDemo" size="small" type="warning" :bordered="false">演示数据</NTag>
               <NTag v-if="batchStatus === 'running'" size="small" type="info" :bordered="false">处理中</NTag>
-              <NTag v-else-if="batchStatus === 'completed'" size="small" type="success" :bordered="false">全部成功</NTag>
+              <NTag v-else-if="batchStatus === 'completed'" size="small" type="success" :bordered="false">
+                全部成功
+              </NTag>
               <NTag v-else-if="batchStatus === 'partial'" size="small" type="warning" :bordered="false">部分失败</NTag>
             </div>
           </template>
@@ -400,7 +420,11 @@ onUnmounted(stopPolling);
                   <TargetLegend code="RP" :count="row.result.ripeCount" :show-label="false" />
                   <TargetLegend code="UR" :count="row.result.unripeCount" :show-label="false" />
                   <TargetLegend code="PD" :count="row.result.stemCount" :show-label="false" />
-                  <NTag size="small" :bordered="false" :type="row.result.harvestStatus === '可采收' ? 'success' : 'default'">
+                  <NTag
+                    size="small"
+                    :bordered="false"
+                    :type="row.result.harvestStatus === '可采收' ? 'success' : 'default'"
+                  >
                     {{ row.result.harvestStatus }}
                   </NTag>
                 </div>

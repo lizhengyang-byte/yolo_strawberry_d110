@@ -147,6 +147,10 @@ export function useEcharts<T extends ECOption>(optionsFactory: () => T, hooks: C
   async function render() {
     if (isRendered()) return;
 
+    // the element can be unmounted (v-if / empty state) while a size watcher
+    // still fires; echarts.init(null) throws "Initialize failed: invalid dom."
+    if (!domRef.value) return;
+
     const chartTheme = darkMode.value ? 'dark' : 'light';
 
     chart.value = echarts.init(domRef.value, chartTheme);

@@ -91,9 +91,14 @@ export async function gitCommit(lang: Lang = 'en-us') {
 export async function gitCommitVerify(lang: Lang = 'en-us', ignores: RegExp[] = []) {
   const gitPath = await execCommand('git', ['rev-parse', '--show-toplevel']);
 
-  const gitMsgPath = path.join(gitPath, '.git', 'COMMIT_EDITMSG');
+  // `.git` is a file in a linked worktree, so `<toplevel>/.git/COMMIT_EDITMSG`
+  // does not exist there. Ask git where the message file actually is; a
+  // relative answer is relative to the top level, where the command is run.
+  const gitMsgPath = await execCommand('git', ['rev-parse', '--git-path', 'COMMIT_EDITMSG'], {
+    cwd: gitPath
+  });
 
-  const commitMsg = readFileSync(gitMsgPath, 'utf8').trim();
+  const commitMsg = readFileSync(path.resolve(gitPath, gitMsgPath), 'utf8').trim();
 
   if (ignores.some(regExp => regExp.test(commitMsg))) return;
 

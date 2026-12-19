@@ -26,6 +26,25 @@
         }
       }
     },
+    "/api/v1/dashboard": {
+      "get": {
+        "summary": "Dashboard",
+        "description": "首页看板：把内存中的识别结果汇总成今日可采收、成熟度构成与短期预测。\n\n只读已存储的结果，不重新推理；口径见 `webtask/app/dashboard.py`。",
+        "operationId": "dashboard_api_v1_dashboard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/eval/single": {
       "post": {
         "summary": "Eval Single",

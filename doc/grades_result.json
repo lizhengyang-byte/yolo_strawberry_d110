@@ -1,0 +1,124 @@
+{
+  "reports": [
+    {
+      "split": "train",
+      "images": 609,
+      "boxes": 2073,
+      "skippedBoxes": 1,
+      "gtRipe": 1481,
+      "gtUnripe": 592,
+      "auc": 0.956,
+      "accuracyAt05": 0.906,
+      "cutPoints": {
+        "greenMax": 0.25,
+        "ripeMin": 0.95
+      },
+      "tiers": [
+        {
+          "grade": "青果",
+          "n": 429,
+          "gtRipe": 21,
+          "gtUnripe": 408,
+          "ripeShare": 0.049,
+          "purity": 0.951
+        },
+        {
+          "grade": "转色果",
+          "n": 784,
+          "gtRipe": 616,
+          "gtUnripe": 168,
+          "ripeShare": 0.786,
+          "purity": 0.786
+        },
+        {
+          "grade": "成熟果",
+          "n": 860,
+          "gtRipe": 844,
+          "gtUnripe": 16,
+          "ripeShare": 0.981,
+          "purity": 0.981
+        }
+      ]
+    },
+    {
+      "split": "val",
+      "images": 106,
+      "boxes": 335,
+      "skippedBoxes": 0,
+      "gtRipe": 254,
+      "gtUnripe": 81,
+      "auc": 0.979,
+      "accuracyAt05": 0.934,
+      "cutPoints": {
+        "greenMax": 0.25,
+        "ripeMin": 0.95
+      },
+      "tiers": [
+        {
+          "grade": "青果",
+          "n": 58,
+          "gtRipe": 3,
+          "gtUnripe": 55,
+          "ripeShare": 0.052,
+          "purity": 0.948
+        },
+        {
+          "grade": "转色果",
+          "n": 122,
+          "gtRipe": 97,
+          "gtUnripe": 25,
+          "ripeShare": 0.795,
+          "purity": 0.795
+        },
+        {
+          "grade": "成熟果",
+          "n": 155,
+          "gtRipe": 154,
+          "gtUnripe": 1,
+          "ripeShare": 0.994,
+          "purity": 0.994
+        }
+      ]
+    },
+    {
+      "split": "test",
+      "images": 98,
+      "boxes": 300,
+      "skippedBoxes": 0,
+      "gtRipe": 227,
+      "gtUnripe": 73,
+      "auc": 0.956,
+      "accuracyAt05": 0.88,
+      "cutPoints": {
+        "greenMax": 0.25,
+        "ripeMin": 0.95
+      },
+      "tiers": [
+        {
+          "grade": "青果",
+          "n": 57,
+          "gtRipe": 5,
+          "gtUnripe": 52,
+          "ripeShare": 0.088,
+          "purity": 0.912
+        },
+        {
+          "grade": "转色果",
+          "n": 109,
+          "gtRipe": 88,
+          "gtUnripe": 21,
+          "ripeShare": 0.807,
+          "purity": 0.807
+        },
+        {
+          "grade": "成熟果",
+          "n": 134,
+          "gtRipe": 134,
+          "gtUnripe": 0,
+          "ripeShare": 1.0,
+          "purity": 1.0
+        }
+      ]
+    }
+  ]
+}

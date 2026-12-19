@@ -27,6 +27,15 @@ class Store:
         async with self._lock:
             return self._results.get(task_id)
 
+    async def list_results(self) -> list[dict]:
+        """All stored results (single-image and video), for the dashboard.
+
+        Returns the stored payload references, not copies: callers must only
+        read them.
+        """
+        async with self._lock:
+            return list(self._results.values())
+
     async def begin_batch(self, batch_id: int) -> str | None:
         """Return None when accepted, or the conflicting state."""
         async with self._lock:

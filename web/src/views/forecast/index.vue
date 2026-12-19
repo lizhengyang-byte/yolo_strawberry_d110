@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import type { DataTableColumns } from 'naive-ui';
+import { getTargetColor } from '@/constants/strawberry';
+import {
+  createMockForecastDatasets,
+  createMockForecastModelTypes,
+  createMockForecastModels,
+  createMockForecastPrediction
+} from '@/utils/mock';
 import {
   fetchForecastDatasets,
   fetchForecastImport,
@@ -12,13 +19,6 @@ import {
 } from '@/service/api';
 import { useServiceStore } from '@/store/modules/service';
 import { useEcharts } from '@/hooks/common/echarts';
-import { getTargetColor } from '@/constants/strawberry';
-import {
-  createMockForecastDatasets,
-  createMockForecastModelTypes,
-  createMockForecastModels,
-  createMockForecastPrediction
-} from '@/utils/mock';
 
 defineOptions({
   name: 'ForecastPage'
@@ -87,7 +87,9 @@ const modelOptions = computed(() =>
 const { domRef, updateOptions } = useEcharts(() => ({
   tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
   legend: { data: ['预测值', '区间上界', '区间下界'], top: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 8 },
-  grid: { left: 8, right: 12, bottom: 8, top: 36, containLabel: true },
+  // ECharts 6 ignores `containLabel` unless the legacy grid component is
+  // registered, so the margins are explicit instead.
+  grid: { left: 56, right: 16, bottom: 28, top: 36 },
   xAxis: {
     type: 'category',
     boundaryGap: false,
@@ -219,9 +221,7 @@ function fillSampleData() {
     const doy = i + 1;
     const season = Math.sin((2 * Math.PI * doy) / 365.25);
     const temp = Number((15 + 12 * season + (Math.random() * 4 - 2)).toFixed(2));
-    const yieldValue = Number(
-      (100 + 60 * season + 0.3 * i + 8 * (temp - 15) + (Math.random() * 8 - 4)).toFixed(2)
-    );
+    const yieldValue = Number((100 + 60 * season + 0.3 * i + 8 * (temp - 15) + (Math.random() * 8 - 4)).toFixed(2));
     const dateText = day.toISOString().slice(0, 10);
 
     rows.push(`${dateText},${yieldValue},${temp}`);
@@ -369,7 +369,11 @@ const metricItems = computed(() => {
     { label: 'R²', value: model.metrics.r2.toFixed(3), hint: '越接近 1 越好' },
     { label: 'RMSE', value: model.metrics.rmse.toFixed(2), hint: '均方根误差' },
     { label: 'MAE', value: model.metrics.mae.toFixed(2), hint: '平均绝对误差' },
-    { label: 'MAPE', value: model.metrics.mape != null ? `${model.metrics.mape.toFixed(1)}%` : '—', hint: '平均百分比误差' },
+    {
+      label: 'MAPE',
+      value: model.metrics.mape != null ? `${model.metrics.mape.toFixed(1)}%` : '—',
+      hint: '平均百分比误差'
+    },
     { label: '训练 / 测试', value: `${model.nTrain} / ${model.nTest}`, hint: `滞后 ${model.lags} 阶` }
   ];
 });
@@ -413,11 +417,14 @@ const predictionRows = computed(() =>
 <template>
   <NSpace vertical :size="16">
     <NAlert v-if="isDemo" type="warning" :bordered="false" class="rd-8px">
-      算法服务当前不可达，本页以<strong>演示数据</strong>展示导入 → 训练 → 预测的完整流程。启动服务后自动恢复真实回归。
+      算法服务当前不可达，本页以
+      <strong>演示数据</strong>
+      展示导入 → 训练 → 预测的完整流程。启动服务后自动恢复真实回归。
     </NAlert>
 
     <NAlert v-else type="info" :bordered="false" class="rd-8px">
-      通用历史数据回归预测：导入自定义字段的历史数据（CSV / JSON）→ 选定机器学习模型拟合 → 预测未来。模型与数据集持久化到算法服务端，重启不丢失。
+      通用历史数据回归预测：导入自定义字段的历史数据（CSV / JSON）→ 选定机器学习模型拟合 →
+      预测未来。模型与数据集持久化到算法服务端，重启不丢失。
     </NAlert>
 
     <NGrid :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
@@ -508,12 +515,25 @@ const predictionRows = computed(() =>
                 </NGi>
                 <NGi>
                   <NFormItem label="测试占比 testRatio">
-                    <NInputNumber v-model:value="trainForm.testRatio" :min="0.05" :max="0.5" :step="0.05" class="w-full" />
+                    <NInputNumber
+                      v-model:value="trainForm.testRatio"
+                      :min="0.05"
+                      :max="0.5"
+                      :step="0.05"
+                      class="w-full"
+                    />
                   </NFormItem>
                 </NGi>
               </NGrid>
 
-              <NButton type="primary" secondary block :loading="training" :disabled="!selectedDatasetId" @click="handleTrain">
+              <NButton
+                type="primary"
+                secondary
+                block
+                :loading="training"
+                :disabled="!selectedDatasetId"
+                @click="handleTrain"
+              >
                 <template #icon>
                   <SvgIcon icon="mdi:brain" />
                 </template>
@@ -597,7 +617,9 @@ const predictionRows = computed(() =>
             <template #header>
               <div class="flex-y-center gap-8px">
                 <span>预测结果</span>
-                <NTag v-if="prediction" size="small" :bordered="false">{{ prediction.mode === 'horizon' ? '按周期' : '显式场景' }}</NTag>
+                <NTag v-if="prediction" size="small" :bordered="false">
+                  {{ prediction.mode === 'horizon' ? '按周期' : '显式场景' }}
+                </NTag>
               </div>
             </template>
             <template #header-extra>

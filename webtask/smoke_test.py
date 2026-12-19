@@ -181,6 +181,121 @@ def _assert_partial_yield(service) -> None:
     print("  部分估重: 总重标 yieldIsPartial=true，上界按文献上限补足")
 
 
+def _assert_dashboard(client, single: dict, temp_forecast: dict) -> dict:
+    """首页看板：只汇总真实识别结果，数字必须与结果逐项对得上。
+
+    在单片、批量、视频三类结果都已产生后调用。空看板（服务刚启动）也必须
+    给出明确的"暂无数据"，而不是任何演示数字。
+
+    @param single 单片识别结果
+    @param temp_forecast 带气温那次视频请求的产量预测
+    """
+    from datetime import datetime as _datetime
+
+    from webtask.app.dashboard import build_dashboard
+
+    empty = build_dashboard(
+        [],
+        today=_datetime.now().astimezone().date(),
+        generated_at=_datetime.now().astimezone(),
+        estimation={
+            "mode": "auto",
+            "weightCalibrated": False,
+            "weightNote": "经验估算",
+            "yieldCalibrated": False,
+            "yieldNote": "经验估算",
+        },
+        horizon_days=14,
+    )
+    assert empty["harvestToday"]["totalG"] is None, empty["harvestToday"]
+    assert empty["forecast"]["available"] is False, empty["forecast"]
+    assert empty["forecast"]["days"] == [], empty["forecast"]
+    assert empty["forecast"]["reason"], empty["forecast"]
+    assert empty["grades"]["total"] == {"green": 0, "turning": 0, "ripe": 0}, empty["grades"]
+
+    response = client.get("/api/v1/dashboard")
+    body = response.json()
+    assert response.status_code == 200, body
+    assert body["code"] == 200, body
+    data = body["data"]
+    harvest = data["harvestToday"]
+    grades = data["grades"]
+    forecast = data["forecast"]
+
+    # 标记：经验估算必须带着"未标定"，界面才能在数字旁展示
+    assert data["estimation"]["mode"] in {"auto", "empirical", "off"}, data["estimation"]
+    if data["estimation"]["weightCalibrated"] is False:
+        assert "经验估算" in (data["estimation"]["weightNote"] or ""), data["estimation"]
+    assert data["scope"] and data["caveats"], data
+
+    # 今日可采收 = 成功的图片估重之和 + 视频里已成熟果的估重之和
+    assert data["images"]["success"] >= 1, data["images"]
+    assert data["images"]["today"] >= 1, data["images"]
+    # 期望值按已知任务号逐条取回：单片与批量各一条成功图片。
+    # （单片结果只存内存、不发回调，所以不能拿回调记录当全集。）
+    expected_images = 0.0
+    for task_id in ("SMOKE-SINGLE-001", "SMOKE-BATCH-OK"):
+        stored = client.get(f"/debug/results/{task_id}").json()["data"]
+        assert stored["resultStatus"] == "SUCCESS", stored
+        assert "summary" not in stored, stored  # 图片结果，不是视频
+        if stored.get("estimatedYieldG") is not None:
+            expected_images += stored["estimatedYieldG"]
+    assert harvest["imagesWithYield"] >= 2, harvest
+    assert abs(harvest["imagesG"] - expected_images) < 0.2, (harvest, expected_images)
+    # 两张图是同一张，估重相同；看板按 1 位小数取整，所以用容差而不是严格相等
+    assert abs(harvest["imagesG"] - single["estimatedYieldG"] * 2) < 0.2, (harvest, single)
+    # 视频：两段跟踪视频（不带气温 + 带气温）拍的是同一颗果，合计会重复计——
+    # 这正是 caveats 写明的事，数字必须与逐段结果对得上。
+    for task_id in ("SMOKE-VIDEO-001", "SMOKE-VIDEO-TEMP"):
+        stored = client.get(f"/debug/results/{task_id}").json()["data"]
+        assert stored["resultStatus"] == "SUCCESS", stored
+        clip = stored["summary"]["yieldForecast"]
+        ripe_now = [fruit for fruit in clip["fruits"] if (fruit["daysToRipe"] or 0) <= 0]
+        for fruit in ripe_now:
+            assert "weightG" in fruit, fruit
+    assert harvest["videosRipeNow"] == 2, harvest
+    assert abs(harvest["videosG"] - temp_forecast["fruits"][0]["weightG"] * 2) < 0.2, harvest
+    assert abs(harvest["totalG"] - (harvest["imagesG"] + harvest["videosG"])) < 0.2, harvest
+    assert harvest["lowerG"] <= harvest["totalG"] <= harvest["upperG"], harvest
+
+    # 三档合计 = 图片逐图计数 + 视频去重计数
+    total = grades["total"]
+    assert total["green"] == grades["images"]["green"] + grades["videos"]["green"], grades
+    assert total["turning"] == grades["images"]["turning"] + grades["videos"]["turning"], grades
+    assert total["ripe"] == grades["images"]["ripe"] + grades["videos"]["ripe"], grades
+
+    # 预测：逐日桶之和等于总重；跨度与日期对齐
+    if forecast["available"]:
+        assert len(forecast["days"]) == forecast["horizonDays"] + 1, forecast
+        assert forecast["days"][0]["day"] == 0 and forecast["days"][0]["date"] == data["date"], forecast
+        assert abs(forecast["totalG"] - sum(row["yieldG"] for row in forecast["days"])) < 0.2
+        assert forecast["totalG"] <= forecast["upperG"], forecast
+        assert forecast["trackedFruits"] == sum(row["fruits"] for row in forecast["days"]), forecast
+        assert forecast["readyWithinHorizon"] == forecast["trackedFruits"], forecast
+        if forecast["calibrated"] is False:
+            assert "经验估算" in (forecast["note"] or ""), forecast
+    else:
+        assert forecast["reason"], forecast
+        assert forecast["days"] == [], forecast
+        assert forecast["totalG"] is None, forecast
+
+    print(
+        "  看板: 图片 %d 张 / 视频 %d 段；今日可采 %s g；青果 %d 转色果 %d 成熟果 %d；"
+        "预测 %s（%d 天）"
+        % (
+            data["images"]["today"],
+            data["videos"]["today"],
+            harvest["totalG"],
+            total["green"],
+            total["turning"],
+            total["ripe"],
+            forecast["totalG"],
+            forecast["horizonDays"],
+        )
+    )
+    return data
+
+
 def main() -> int:
     image = _first_val_image()
     print(f"测试图片: {image}")
@@ -484,6 +599,7 @@ def main() -> int:
 
         _assert_off_mode(client.app.state.service)
         _assert_partial_yield(client.app.state.service)
+        _assert_dashboard(client, single, temp_forecast)
 
         callbacks = client.get("/debug/callbacks", params={"limit": 10}).json()["data"]["items"]
         assert len(callbacks) >= 2, callbacks

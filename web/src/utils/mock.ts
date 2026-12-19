@@ -1,9 +1,10 @@
 /**
- * Deterministic mock data for the strawberry pages.
+ * Deterministic demo data for the strawberry pages.
  *
- * The yield forecast and the review queue have no backend yet, so the pages
- * that need them fall back to this generator. The detection pages use it too
- * when the algo service is unreachable, so the UI stays explorable offline.
+ * Used only when the algo service is unreachable, so the UI stays explorable
+ * offline; `/home` never falls back to it. Demo results carry no weight or
+ * yield numbers, so nothing here can be mistaken for a measurement or an
+ * estimate.
  *
  * The generator is seeded, so the same seed always yields the same numbers.
  */
@@ -46,7 +47,12 @@ export function createMockImageResult(seed: number, overrides: Partial<Api.Straw
         className: code === 'RP' ? 'ripe' : code === 'UR' ? 'unripe' : 'peduncle',
         targetName: code === 'RP' ? '成熟果' : code === 'UR' ? '未成熟果' : '果梗',
         ripeness: code === 'RP' ? '成熟' : code === 'UR' ? '未熟' : '不涉及',
-        ripenessScore: code === 'RP' ? Number((0.8 + random() * 0.2).toFixed(3)) : code === 'UR' ? Number((0.2 + random() * 0.5).toFixed(3)) : null,
+        ripenessScore:
+          code === 'RP'
+            ? Number((0.8 + random() * 0.2).toFixed(3))
+            : code === 'UR'
+              ? Number((0.2 + random() * 0.5).toFixed(3))
+              : null,
         pixelArea: boxWidth * boxHeight,
         weightAvailable: false
       });
@@ -62,7 +68,7 @@ export function createMockImageResult(seed: number, overrides: Partial<Api.Straw
   return {
     taskId: `MOCK-${seed}`,
     imageName: `mock_${seed}.jpg`,
-    modelVersion: 'yolov8n-v1.0.0',
+    modelVersion: 'yolov8s-v2.0.0',
     resultStatus: 'SUCCESS',
     costMs: randInt(random, 35, 180),
     imageWidth: width,
@@ -113,7 +119,7 @@ export function createMockVideoResult(seed: number, frameCount = 24): Api.Strawb
 
   return {
     taskId: `MOCK-VIDEO-${seed}`,
-    modelVersion: 'yolov8n-v1.0.0',
+    modelVersion: 'yolov8s-v2.0.0',
     resultStatus: 'SUCCESS',
     costMs: randInt(random, 1800, 6400),
     video: {
@@ -146,12 +152,14 @@ export function createMockVideoResult(seed: number, frameCount = 24): Api.Strawb
         uniqueStems: randInt(random, 2, 6),
         untrackedDetections: randInt(random, 0, 3)
       },
-      // Mirrors the real service, which has no phenology calibration yet.
-      // Demo mode must not invent forecast numbers that could be mistaken
-      // for real predictions.
+      // Demo mode has no measurements behind it, so it must not show forecast
+      // numbers that could be mistaken for real predictions. The real service
+      // does output empirical estimates (calibrated=false + note); the demo
+      // keeps the fields empty instead.
       yieldForecast: {
         calibrated: false,
-        reason: '未找到物候标定文件，需先用田间跟踪数据标定（演示数据）',
+        reason: '演示数据：未运行算法服务，不给出天数与产量',
+        note: null,
         horizonDays: 14,
         meanTempC: null,
         dailyGdd: null,
@@ -160,6 +168,8 @@ export function createMockVideoResult(seed: number, frameCount = 24): Api.Strawb
         ripeNow: 0,
         readyWithinHorizon: 0,
         projectedYieldG: null,
+        excludedFruits: 0,
+        yieldIsPartial: false,
         fruits: []
       }
     },
@@ -281,7 +291,16 @@ export function createMockForecastModels(): Api.Strawberry.ForecastModel[] {
   const base = {
     datasetId: 'ds_demo_001',
     lags: 3,
-    featureNames: ['doy_sin', 'doy_cos', 'year_offset', 'tempC', 'lightHours', 'target_lag_1', 'target_lag_2', 'target_lag_3'],
+    featureNames: [
+      'doy_sin',
+      'doy_cos',
+      'year_offset',
+      'tempC',
+      'lightHours',
+      'target_lag_1',
+      'target_lag_2',
+      'target_lag_3'
+    ],
     dateColumn: 'date',
     targetColumn: 'yieldKg',
     featureColumns: ['tempC', 'lightHours'],

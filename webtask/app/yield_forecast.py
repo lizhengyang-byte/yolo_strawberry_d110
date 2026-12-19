@@ -16,8 +16,10 @@
 
 - MDPI Agronomy 2023, "Model Development of the Phenological Cycle from Flower to
   Fruit of Strawberries"：Tb=3°C，花到成熟全程 43–56 天，分 6 个阶段。
-- 挪威田间试验（Taylor & Francis 2007）：Tb=3°C，开花到成熟在 15°C 下需
-  558 度·日、19°C 下需 536 度·日，即约 22–35 天。
+- 挪威田间试验（Opstad & Sønsteby 2008, Acta Agric. Scand. B 58:297–304,
+  doi:10.1080/09064710701706283）：日均温超过 +3°C 的部分累加为度·日；
+  开花到成熟在 15°C 下需 558 度·日、19°C 下需 536 度·日（折合约 46.5 天与
+  33.5 天）。
 
 ## 发育进度怎么来
 
@@ -167,6 +169,13 @@ class FruitProjection:
     days_upper: float | None = None
     """天数假设带上界"""
 
+    weight_g: float | None = None
+    """该果的估重（克）。None 表示未估出（拒估或缺像素尺度），不是 0"""
+
+    weight_lower_g: float | None = None
+    weight_upper_g: float | None = None
+    """估重假设带；未估出时为 None"""
+
     def to_dict(self) -> dict:
         payload = {
             "trackId": self.track_id,
@@ -175,6 +184,9 @@ class FruitProjection:
             "remainingGdd": round(self.remaining_gdd, 1),
             "daysToRipe": None if self.days_to_ripe is None else round(self.days_to_ripe, 1),
             "readyWithinHorizon": self.ready_within_horizon,
+            "weightG": None if self.weight_g is None else round(self.weight_g, 2),
+            "weightLowerG": None if self.weight_lower_g is None else round(self.weight_lower_g, 2),
+            "weightUpperG": None if self.weight_upper_g is None else round(self.weight_upper_g, 2),
         }
         if self.days_lower is not None and self.days_upper is not None:
             payload["daysToRipeLower"] = round(self.days_lower, 1)
@@ -302,6 +314,13 @@ class YieldPredictor:
         return self.estimation_mode in {"auto", "empirical"}
 
     @property
+    def horizon_days(self) -> int:
+        """预测跨度（天）：标定时取验证过的跨度，否则取经验系数覆盖的上限。"""
+        if self.calibrated and self.calibration is not None:
+            return self.calibration.horizon_days
+        return HORIZON_DAYS_MAX
+
+    @property
     def reason(self) -> str:
         if self.estimation_mode == "off" or self.calibration is not None:
             if self.calibration is None:
@@ -401,8 +420,10 @@ class YieldPredictor:
                     excluded += 1
                 else:
                     yield_g += float(weight)
-                    yield_lower += float(fruit.get("weightLowerG", weight))
-                    yield_upper += float(fruit.get("weightUpperG", weight))
+                    lower = fruit.get("weightLowerG")
+                    upper = fruit.get("weightUpperG")
+                    yield_lower += float(weight if lower is None else lower)
+                    yield_upper += float(weight if upper is None else upper)
 
             projections.append(
                 FruitProjection(
@@ -412,6 +433,17 @@ class YieldPredictor:
                     remaining_gdd=remaining_gdd,
                     days_to_ripe=0.0 if is_ripe else days,
                     ready_within_horizon=within,
+                    weight_g=None if fruit.get("weightG") is None else float(fruit["weightG"]),
+                    weight_lower_g=(
+                        None
+                        if fruit.get("weightLowerG") is None
+                        else float(fruit["weightLowerG"])
+                    ),
+                    weight_upper_g=(
+                        None
+                        if fruit.get("weightUpperG") is None
+                        else float(fruit["weightUpperG"])
+                    ),
                 )
             )
 
@@ -514,8 +546,10 @@ class YieldPredictor:
                     excluded += 1
                 else:
                     yield_g += float(weight)
-                    yield_lower += float(fruit.get("weightLowerG", weight))
-                    yield_upper += float(fruit.get("weightUpperG", weight))
+                    lower = fruit.get("weightLowerG")
+                    upper = fruit.get("weightUpperG")
+                    yield_lower += float(weight if lower is None else lower)
+                    yield_upper += float(weight if upper is None else upper)
 
             projections.append(
                 FruitProjection(
@@ -527,6 +561,17 @@ class YieldPredictor:
                     ready_within_horizon=within,
                     days_lower=0.0 if is_ripe else days_lower,
                     days_upper=0.0 if is_ripe else days_upper,
+                    weight_g=None if fruit.get("weightG") is None else float(fruit["weightG"]),
+                    weight_lower_g=(
+                        None
+                        if fruit.get("weightLowerG") is None
+                        else float(fruit["weightLowerG"])
+                    ),
+                    weight_upper_g=(
+                        None
+                        if fruit.get("weightUpperG") is None
+                        else float(fruit["weightUpperG"])
+                    ),
                 )
             )
 
@@ -577,7 +622,9 @@ class YieldPredictor:
                 "progress_band": PROGRESS_BAND,
                 "sources": [
                     "MDPI Agronomy 13(10):2489 (2023) - Tb=3C, 43-56 days flower to ripe",
-                    "Taylor & Francis (2007) - Tb=3C, 536-558 degree-days flowering to ripening",
+                    "Opstad & Sonsteby (2008) Acta Agric. Scand. B 58:297-304, "
+                    "doi:10.1080/09064710701706283 - Tb=3C, 558 degree-days at 15C "
+                    "and 536 at 19C from flowering to ripening",
                     "Jia et al. 2016, Plant Biotechnol. J. 14(10):2045-2065 - "
                     "strawberry fruit stages at 7/13/16/19/22/25/28 days after anthesis",
                 ],

@@ -1,0 +1,64 @@
+{
+  "generatedAt": "2026-12-19T13:33:05+0800",
+  "weights": "C:\\Users\\30353\\orca\\workspaces\\yolo_strawberry_d110\\wj05-sprint\\run\\v8s_strawberry\\weights\\best.pt",
+  "modelVersion": "yolov8s-v2.0.0",
+  "imgsz": 640,
+  "conf": 0.25,
+  "images": 98,
+  "splitFile": "C:\\Users\\30353\\orca\\workspaces\\yolo_strawberry_d110\\wj05-sprint\\dataset\\splits\\test.txt",
+  "warmupImages": 3,
+  "environment": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "torch": "2.6.0+cu124",
+    "ultralytics": "8.4.202",
+    "cudaAvailable": true
+  },
+  "note": "single = decode + detect + ripeness + weight; track = ByteTrack + ripeness + per-frame weight on pre-decoded frames, tracker reset before each frame",
+  "runs": [
+    {
+      "device": "0",
+      "deviceName": "NVIDIA T1200 Laptop GPU",
+      "single": {
+        "frames": 98,
+        "meanMs": 35.03,
+        "medianMs": 21.4,
+        "p95Ms": 79.75,
+        "maxMs": 84.07,
+        "minMs": 16.12,
+        "fps": 28.55
+      },
+      "track": {
+        "frames": 98,
+        "meanMs": 20.68,
+        "medianMs": 17.33,
+        "p95Ms": 31.48,
+        "maxMs": 152.12,
+        "minMs": 13.84,
+        "fps": 48.36
+      }
+    },
+    {
+      "device": "cpu",
+      "deviceName": "cpu",
+      "single": {
+        "frames": 98,
+        "meanMs": 100.22,
+        "medianMs": 81.22,
+        "p95Ms": 161.99,
+        "maxMs": 173.86,
+        "minMs": 66.66,
+        "fps": 9.98
+      },
+      "track": {
+        "frames": 98,
+        "meanMs": 82.7,
+        "medianMs": 80.62,
+        "p95Ms": 105.06,
+        "maxMs": 285.88,
+        "minMs": 64.29,
+        "fps": 12.09
+      }
+    }
+  ]
+}
